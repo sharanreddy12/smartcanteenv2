@@ -15,6 +15,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { UtensilsCrossed, Plus, Trash2, Edit, IndianRupee, Clock, Flame } from 'lucide-react';
 import { toast } from 'sonner';
+import { Category, CATEGORIES_API, getCategoryLabel, getCategoryKey, FALLBACK_CATEGORIES } from '@/core/categories';
 
 interface MenuItem {
     id: number;
@@ -28,12 +29,14 @@ interface MenuItem {
     calories: number;
     is_spicy: boolean;
     is_vegetarian: boolean;
+    present_stocks: number;
 }
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '');
 
 export function MenuManagement() {
     const [items, setItems] = useState<MenuItem[]>([]);
+    const [categories, setCategories] = useState<Category[]>(FALLBACK_CATEGORIES);
     const [isLoading, setIsLoading] = useState(true);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,13 +46,14 @@ export function MenuManagement() {
         name: '',
         description: '',
         price: undefined,
-        category: 'Main Course',
-        image_url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c',
+        category: 'main_course',
+        image_url: `${API_BASE_URL}/static/images/default_food.jpg`,
         is_available: true,
         base_prep_time: 15,
         calories: 0,
         is_spicy: false,
-        is_vegetarian: true
+        is_vegetarian: true,
+        present_stocks: 0
     });
     const [editingId, setEditingId] = useState<number | null>(null);
 
@@ -58,6 +62,23 @@ export function MenuManagement() {
     const isNameValid = !!formData.name?.trim();
     const isDescriptionValid = !!formData.description?.trim();
     const canSubmit = isNameValid && isDescriptionValid && isPriceValid && isPrepTimeValid && !isSubmitting;
+
+    // Fetch categories from API
+    const fetchCategories = async () => {
+        try {
+            const response = await fetch(`${API_BASE_URL}${CATEGORIES_API.ALL}`);
+            if (response.ok) {
+                const data = await response.json();
+                setCategories(data);
+            } else {
+                console.warn('Failed to fetch categories, using fallback');
+                setCategories(FALLBACK_CATEGORIES);
+            }
+        } catch (error) {
+            console.error('Error fetching categories:', error);
+            setCategories(FALLBACK_CATEGORIES);
+        }
+    };
 
     const fetchMenu = async () => {
         try {
@@ -77,6 +98,7 @@ export function MenuManagement() {
     };
 
     useEffect(() => {
+        fetchCategories();
         fetchMenu();
     }, []);
 
@@ -117,13 +139,14 @@ export function MenuManagement() {
                     name: '',
                     description: '',
                     price: undefined,
-                    category: 'Main Course',
-                    image_url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c',
+                    category: 'main_course',
+                    image_url: `${API_BASE_URL}/static/images/default_food.jpg`,
                     is_available: true,
                     base_prep_time: 15,
                     calories: 0,
                     is_spicy: false,
-                    is_vegetarian: true
+                    is_vegetarian: true,
+                    present_stocks: 0
                 });
                 setEditingId(null);
                 setIsDialogOpen(false);
@@ -211,13 +234,14 @@ export function MenuManagement() {
                                 name: '',
                                 description: '',
                                 price: undefined,
-                                category: 'Main Course',
-                                image_url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c',
+                                category: 'main_course',
+                                image_url: `${API_BASE_URL}/static/images/default_food.jpg`,
                                 is_available: true,
                                 base_prep_time: 15,
                                 calories: 0,
                                 is_spicy: false,
-                                is_vegetarian: true
+                                is_vegetarian: true,
+                                present_stocks: 0
                             });
                         }
                     }}>
@@ -287,10 +311,11 @@ export function MenuManagement() {
                                                 <SelectValue placeholder="Select category" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="Main Course">Main Course</SelectItem>
-                                                <SelectItem value="Snacks">Snacks</SelectItem>
-                                                <SelectItem value="Beverages">Beverages</SelectItem>
-                                                <SelectItem value="Desserts">Desserts</SelectItem>
+                                                {categories.map((category) => (
+                                                    <SelectItem key={category.key} value={category.key}>
+                                                        {category.label}
+                                                    </SelectItem>
+                                                ))}
                                             </SelectContent>
                                         </Select>
                                     </div>
@@ -337,6 +362,24 @@ export function MenuManagement() {
                                             setFormData({
                                                 ...formData,
                                                 calories: value === '' ? undefined : Number(value)
+                                            });
+                                        }}
+                                    />
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label htmlFor="present_stocks">Present Stocks</Label>
+                                    <Input
+                                        id="present_stocks"
+                                        type="number"
+                                        min={0}
+                                        placeholder="Enter stock quantity"
+                                        value={formData.present_stocks ?? ''}
+                                        onChange={(e) => {
+                                            const value = e.target.value;
+                                            setFormData({
+                                                ...formData,
+                                                present_stocks: value === '' ? undefined : Number(value)
                                             });
                                         }}
                                     />
@@ -412,9 +455,12 @@ export function MenuManagement() {
                             >
                                 <div className="flex items-center gap-4">
                                     <img
-                                        src={item.image_url}
+                                        src={item.image_url ? `${API_BASE_URL}${item.image_url}` : `${API_BASE_URL}/static/images/default_food.jpg`}
                                         alt={item.name}
                                         className="w-16 h-16 rounded-lg object-cover"
+                                        onError={(e) => {
+                                            e.currentTarget.src = `${API_BASE_URL}/static/images/default_food.jpg`;
+                                        }}
                                     />
                                     <div>
                                         <h3 className="font-medium text-foreground flex items-center gap-2">
@@ -429,6 +475,10 @@ export function MenuManagement() {
                                         <div className="flex gap-3 mt-1 text-xs text-muted-foreground">
                                             <span className="flex items-center"><IndianRupee className="h-3 w-3 mr-0.5" />{item.price}</span>
                                             <span className="flex items-center"><Clock className="h-3 w-3 mr-0.5" />{item.base_prep_time}m</span>
+                                            <span className="flex items-center">Stock: {item.present_stocks || 0}</span>
+                                            <Badge variant="secondary" className="text-xs">
+                                                {getCategoryLabel(categories, item.category)}
+                                            </Badge>
                                         </div>
                                     </div>
                                 </div>

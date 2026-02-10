@@ -115,6 +115,30 @@ class OrderTimeService:
                     order.completed_at = now
                     order.predicted_wait_time = 0
                     print(f"Order {order_id}: Completed at {now}")
+                    
+                    # Auto-create invoice when order is completed
+                    try:
+                        from app.services.billing_service import BillingService
+                        invoice = BillingService.create_invoice(
+                            db, 
+                            order.customer_id, 
+                            order_id, 
+                            notes=f"Auto-created invoice for completed order #{order_id}"
+                        )
+                        order.invoice_id = str(invoice.id)  # Store invoice ID in order
+                        print(f"Order {order_id}: Auto-created invoice {invoice.id}")
+                    except Exception as invoice_error:
+                        print(f"Order {order_id}: Failed to auto-create invoice: {invoice_error}")
+                        # Don't fail the order status update if invoice creation fails
+                    
+                    # REAL-TIME INVENTORY UPDATE: Update inventory levels when order is completed
+                    try:
+                        from app.services.realtime_inventory_service import RealTimeInventoryService
+                        RealTimeInventoryService.update_inventory_on_order_completion(db, order_id)
+                        print(f"Order {order_id}: Real-time inventory updated")
+                    except Exception as inventory_error:
+                        print(f"Order {order_id}: Failed to update inventory: {inventory_error}")
+                        # Don't fail the order status update if inventory update fails
             
             # Update dynamic wait time for pending and preparing orders
             if new_status in ["pending", "preparing"]:

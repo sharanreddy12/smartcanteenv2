@@ -1,42 +1,140 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { useOrders } from '@/contexts/OrderContext';
 import { Button } from '@/components/ui/button';
-import { Shield, ShoppingBag, Clock, IndianRupee, TrendingUp, LogOut, BarChart3, Brain, FileText } from 'lucide-react';
+import { Shield, ShoppingBag, Clock, IndianRupee, TrendingUp, LogOut, BarChart3, Brain, FileText, ArrowUp, ArrowDown, Minus, RefreshCw } from 'lucide-react';
 import { UserManagement } from '@/components/admin/UserManagement';
 import { MenuManagement } from '@/components/admin/MenuManagement';
-import { AnalyticsDashboard } from '@/components/admin/AnalyticsDashboard';
-import PredictiveAnalyticsDashboard from '@/components/analytics/PredictiveAnalyticsDashboard';
+import HistoricalAnalyticsDashboard from '@/components/analytics/HistoricalAnalyticsDashboard';
+import PredictiveAnalyticsDashboardRefactored from '@/components/analytics/PredictiveAnalyticsDashboardRefactored';
+import PredictiveAIDashboard from '@/components/analytics/PredictiveAIDashboardNew';
 import BillingDashboardEnhanced from '@/components/billing/BillingDashboardEnhanced';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProfileButton } from '@/components/ui/Profile';
+import { toast } from 'sonner';
 
 export default function Admin() {
   const { user, logout, isSuperAdmin } = useAuth();
-  const { orders } = useOrders();
   const navigate = useNavigate();
+  const [kpiData, setKpiData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+  // Fetch KPI data
+  const fetchKpiData = async () => {
+    try {
+      const token = localStorage.getItem('canteen_token');
+      if (!token) {
+        toast.error('Authentication token not found');
+        return;
+      }
+
+      const response = await fetch(`${API_URL}/api/admin/kpi/daily`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setKpiData(data);
+      } else {
+        toast.error('Failed to fetch KPI data');
+      }
+    } catch (error) {
+      console.error('Error fetching KPI data:', error);
+      toast.error('Error fetching KPI data');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchKpiData();
+    // Refresh KPI data every 5 minutes
+    const interval = setInterval(fetchKpiData, 5 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, []);
 
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
 
-  // Stats calculations
-  const totalOrders = orders.length;
-  const totalRevenue = orders.reduce((acc, o) => acc + o.totalPrice, 0);
-  const avgOrderTime = orders.length > 0
-    ? Math.round(orders.reduce((acc, o) => acc + o.estimatedTime, 0) / orders.length)
-    : 0;
-  const pendingOrders = orders.filter(o => o.status !== 'completed').length;
+  const handleRefresh = () => {
+    // Refresh KPI data
+    fetchKpiData();
+    // Show toast notification
+    toast.success('Dashboard refreshed!');
+    // Optionally refresh the entire page after a short delay
+    setTimeout(() => {
+      window.location.reload();
+    }, 500);
+  };
 
-  const stats = [
-    { label: 'Total Orders', value: totalOrders, icon: ShoppingBag, color: 'text-primary' },
-    { label: 'Revenue', value: `₹${totalRevenue.toFixed(2)}`, icon: IndianRupee, color: 'text-secondary' },
-    { label: 'Avg. Wait Time', value: `${avgOrderTime} min`, icon: Clock, color: 'text-blue-500' },
-    { label: 'Active Orders', value: pendingOrders, icon: TrendingUp, color: 'text-purple-500' },
-  ];
+  // Format KPI stats with change indicators
+  const getKpiStats = () => {
+    if (!kpiData) return [];
+
+    const { today, changes } = kpiData;
+
+    const formatChange = (change: any) => {
+      const { value, percentage, trend } = change;
+      const isPositive = trend === 'up';
+      const isNeutral = trend === 'neutral';
+      
+      let icon = Minus;
+      let colorClass = 'text-gray-500';
+      
+      if (!isNeutral) {
+        icon = isPositive ? ArrowUp : ArrowDown;
+        colorClass = isPositive ? 'text-green-500' : 'text-red-500';
+      }
+
+      return {
+        icon,
+        colorClass,
+        text: `${isPositive ? '+' : ''}${percentage.toFixed(1)}%`,
+        show: !isNeutral
+      };
+    };
+
+    return [
+      {
+        label: 'Total Orders',
+        value: today.total_orders,
+        icon: ShoppingBag,
+        color: 'text-primary',
+        change: formatChange(changes.total_orders)
+      },
+      {
+        label: 'Revenue',
+        value: `₹${today.revenue.toFixed(2)}`,
+        icon: IndianRupee,
+        color: 'text-secondary',
+        change: formatChange(changes.revenue)
+      },
+      {
+        label: 'Avg. Wait Time',
+        value: `${today.avg_wait_time} min`,
+        icon: Clock,
+        color: 'text-blue-500',
+        change: formatChange(changes.avg_wait_time)
+      },
+      {
+        label: 'Active Orders',
+        value: today.active_orders,
+        icon: TrendingUp,
+        color: 'text-purple-500',
+        change: formatChange(changes.active_orders)
+      },
+    ];
+  };
+
+  const stats = getKpiStats();
 
   return (
     <div className="min-h-screen bg-background">
@@ -59,6 +157,16 @@ export default function Admin() {
             </div>
 
             <div className="flex items-center gap-3">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleRefresh}
+                title="Refresh dashboard"
+                className="hover:bg-muted transition-colors"
+              >
+                <RefreshCw className="h-5 w-5" />
+              </Button>
+              
               <div className="text-sm text-right hidden sm:block">
                 <p className="font-medium">{user?.fullname}</p>
                 <p className="text-xs text-muted-foreground">{user?.role}</p>
@@ -73,25 +181,57 @@ export default function Admin() {
       <div className="container mx-auto px-4 py-6">
         {/* Stats Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          {stats.map((stat, index) => (
-            <motion.div
-              key={stat.label}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.1 }}
-              className="bg-card rounded-xl border p-4 shadow-soft"
-            >
-              <div className="flex items-center gap-3">
-                <div className={`p-2 rounded-lg bg-muted ${stat.color}`}>
-                  <stat.icon className="h-5 w-5" />
+          {loading ? (
+            // Loading skeleton
+            Array.from({ length: 4 }).map((_, index) => (
+              <motion.div
+                key={`skeleton-${index}`}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1 }}
+                className="bg-card rounded-xl border p-4 shadow-soft"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-muted animate-pulse">
+                    <div className="h-5 w-5 bg-gray-300 rounded"></div>
+                  </div>
+                  <div className="flex-1">
+                    <div className="h-6 bg-gray-300 rounded mb-1 animate-pulse"></div>
+                    <div className="h-3 bg-gray-200 rounded w-3/4 animate-pulse"></div>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-2xl font-bold text-foreground">{stat.value}</p>
-                  <p className="text-xs text-muted-foreground">{stat.label}</p>
+              </motion.div>
+            ))
+          ) : (
+            stats.map((stat, index) => (
+              <motion.div
+                key={stat.label}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1 }}
+                className="bg-card rounded-xl border p-4 shadow-soft hover:shadow-md transition-shadow"
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2 rounded-lg bg-muted ${stat.color}`}>
+                      <stat.icon className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-2xl font-bold text-foreground">{stat.value}</p>
+                      <p className="text-xs text-muted-foreground">{stat.label}</p>
+                    </div>
+                  </div>
+                  {stat.change.show && (
+                    <div className={`flex flex-col items-end ${stat.change.colorClass}`}>
+                      <stat.change.icon className="h-3 w-3" />
+                      <span className="text-xs font-medium">{stat.change.text}</span>
+                      <span className="text-xs text-muted-foreground">vs yesterday</span>
+                    </div>
+                  )}
                 </div>
-              </div>
-            </motion.div>
-          ))}
+              </motion.div>
+            ))
+          )}
         </div>
 
         {/* Main Content Tabs */}
@@ -149,12 +289,12 @@ export default function Admin() {
 
           {/* Predictive Analytics Tab */}
           <TabsContent value="predictive" className="space-y-6">
-            <PredictiveAnalyticsDashboard />
+            <PredictiveAIDashboard />
           </TabsContent>
 
           {isSuperAdmin && (
             <TabsContent value="analytics" className="space-y-6">
-              <AnalyticsDashboard />
+              <HistoricalAnalyticsDashboard />
             </TabsContent>
           )}
         </Tabs>

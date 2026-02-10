@@ -16,8 +16,8 @@ class PreparationTimePrediction(Base):
     prediction_date = Column(DateTime, default=func.now())
     created_at = Column(DateTime, default=func.now())
     
-    # Relationships
-    menu_item = relationship("MenuItem", back_populates="prep_predictions")
+    # Relationships - temporarily commented out to avoid import issues
+    # menu_item = relationship("MenuItem", back_populates="prep_predictions")
 
 class QueueForecast(Base):
     """Queue length forecasting"""
@@ -78,8 +78,8 @@ class DemandForecast(Base):
     actual_quantity = Column(Integer)  # for learning
     created_at = Column(DateTime, default=func.now())
     
-    # Relationships
-    menu_item = relationship("MenuItem", back_populates="demand_forecasts")
+    # Relationships - temporarily commented out to avoid import issues
+    # menu_item = relationship("MenuItem", back_populates="demand_forecasts")
 
 class CustomerBehaviorPattern(Base):
     """Customer behavior pattern analysis"""
@@ -94,7 +94,7 @@ class CustomerBehaviorPattern(Base):
     created_at = Column(DateTime, default=func.now())
     
     # Relationships
-    user = relationship("User", back_populates="behavior_patterns")
+    # user = relationship("User", back_populates="behavior_patterns")  # Temporarily commented out
 
 class ChurnPrediction(Base):
     """Churn prediction for user retention"""
@@ -112,7 +112,7 @@ class ChurnPrediction(Base):
     created_at = Column(DateTime, default=func.now())
     
     # Relationships
-    user = relationship("User", back_populates="churn_predictions")
+    # user = relationship("User", back_populates="churn_predictions")  # Temporarily commented out
 
 class RevenueForecast(Base):
     """Revenue forecasting"""

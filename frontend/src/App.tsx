@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { OrderProvider } from "@/contexts/OrderContext";
+import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import Index from "./pages/Index";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -13,6 +14,7 @@ import Menu from "./pages/Menu";
 import Kitchen from "./pages/Kitchen";
 import Admin from "./pages/Admin";
 import Orders from "./pages/Orders";
+import Favorites from "./pages/Favorites";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -90,6 +92,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/favorites"
+        element={
+          <ProtectedRoute allowedRoles={['USER']}>
+            <Favorites />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/kitchen"
         element={
           <ProtectedRoute allowedRoles={['STAFF']}>
@@ -116,9 +126,11 @@ const App = () => (
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AuthProvider>
           <OrderProvider>
-            <Toaster />
-            <Sonner />
-            <AppRoutes />
+            <FavoritesProvider>
+              <Toaster />
+              <Sonner />
+              <AppRoutes />
+            </FavoritesProvider>
           </OrderProvider>
         </AuthProvider>
       </BrowserRouter>

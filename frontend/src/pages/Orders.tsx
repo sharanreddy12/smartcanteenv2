@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 import { ProfileButton } from '@/components/ui/Profile';
 import { 
   formatISTTime, 
-  formatISTDate, 
+  formatDateOnly, 
   calculateDynamicEstimatedTime,
   getOrderTimeDisplay 
 } from '@/utils/istTime';
@@ -172,7 +172,6 @@ export default function Orders() {
                     <div className="p-4 border-b">
                       <div className="flex items-center justify-between">
                         <div>
-                          <p className="text-sm text-muted-foreground">Order #{order.id.slice(-6)}</p>
                           <p className="font-bold text-xl text-foreground">₹{order.totalPrice.toFixed(2)}</p>
                         </div>
                         <Badge className={cn(config.bgColor, config.color, "gap-1")}>
@@ -217,16 +216,16 @@ export default function Orders() {
                         <div className="flex items-center gap-2">
                           <Calendar className="h-4 w-4 text-muted-foreground" />
                           <span className="text-sm text-muted-foreground">
-                            {formatISTDate(order.createdAt)}
+                            {formatDateOnly(order.createdAt)}
                           </span>
                           <span className="text-sm text-muted-foreground mx-2">•</span>
                           <span className="text-sm text-muted-foreground">
-                            Order #{order.id.slice(-6)}
+                            {formatISTTime(order.createdAt)}
                           </span>
                         </div>
                         {order.queuePosition && order.status === 'pending' && (
                           <Badge variant="outline" className="text-xs">
-                            Queue #{order.queuePosition}
+                            Queue :{order.queuePosition}
                           </Badge>
                         )}
                       </div>

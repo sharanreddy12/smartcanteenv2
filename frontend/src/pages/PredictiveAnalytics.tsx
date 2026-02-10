@@ -1,5 +1,5 @@
 import React from 'react';
-import PredictiveAnalyticsDashboard from '@/components/analytics/PredictiveAnalyticsDashboard';
+import PredictiveAnalyticsDashboardRefactored from '@/components/analytics/PredictiveAnalyticsDashboardRefactored';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
@@ -27,7 +27,7 @@ export default function PredictiveAnalyticsPage() {
 
   return (
     <div className="container mx-auto px-4 py-6">
-      <PredictiveAnalyticsDashboard />
+      <PredictiveAnalyticsDashboardRefactored />
     </div>
   );
 }

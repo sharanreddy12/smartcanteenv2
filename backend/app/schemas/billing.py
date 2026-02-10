@@ -43,6 +43,11 @@ class InvoiceUpdate(BaseModel):
     payment_method: Optional[str] = None
 
 
+class MarkPaidRequest(BaseModel):
+    """Schema for marking invoice as paid"""
+    payment_method: str = "cash"
+
+
 class PaymentInfo(BaseModel):
     """Payment information for invoice"""
     amount: float
@@ -62,6 +67,7 @@ class InvoiceResponse(BaseModel):
     discount_amount: float
     total_amount: float
     status: str
+    invoice_date: str  # Canonical business date in IST
     due_date: Optional[str] = None
     paid_date: Optional[str] = None
     notes: Optional[str] = None
@@ -78,6 +84,35 @@ class InvoiceResponse(BaseModel):
     
     class Config:
         from_attributes = True
+    
+    @classmethod
+    def from_orm(cls, obj):
+        """Create response from ORM object"""
+        data = {
+            "id": str(obj.id),
+            "invoice_number": obj.invoice_number,
+            "customer_id": obj.customer_id,
+            "order_id": obj.order_id,
+            "subtotal": float(obj.subtotal),
+            "tax_amount": float(obj.tax_amount),
+            "discount_amount": float(obj.discount_amount),
+            "total_amount": float(obj.total_amount),
+            "status": obj.status,
+            "invoice_date": obj.invoice_date.isoformat() if hasattr(obj, 'invoice_date') and obj.invoice_date else None,
+            "due_date": obj.due_date.isoformat() if obj.due_date else None,
+            "paid_date": obj.paid_date.isoformat() if obj.paid_date else None,
+            "notes": obj.notes,
+            "payment_method": obj.payment_method,
+            "created_at": obj.created_at.isoformat(),
+            "updated_at": obj.updated_at.isoformat(),
+            "is_overdue": obj.is_overdue,
+            "amount_due": float(obj.amount_due),
+            "customer_name": getattr(obj, 'name', None),
+            "customer_email": getattr(obj, 'email', None),
+            "customer_phone": getattr(obj, 'phone', None),
+            "items": None  # Items not stored in database, would need separate table
+        }
+        return cls(**data)
 
 
 class PaymentInfo(BaseModel):
@@ -229,6 +264,7 @@ class RevenueSummary(BaseModel):
     total_invoices: int
     paid_invoices: int
     pending_invoices: int
+    growth_rate: float = 0.0
 
 
 class PaymentBreakdown(BaseModel):

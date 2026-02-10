@@ -18,25 +18,38 @@ class AnalyticsService:
         Get comprehensive analytics data for the dashboard with real-time calculations
         """
         try:
-            # Get current time for calculations
+            # Get current IST time by adding 5.5 hours to UTC
             now = datetime.utcnow()
-            today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            yesterday = today - timedelta(days=1)
-            week_start = today - timedelta(days=today.weekday())
-            last_week_start = week_start - timedelta(days=7)
-            month_start = today.replace(day=1)
-            last_month_start = (month_start - timedelta(days=1)).replace(day=1)
+            ist_offset = timedelta(hours=5, minutes=30)
+            ist_now = now + ist_offset
+            
+            # Calculate IST date boundaries
+            ist_today = ist_now.replace(hour=0, minute=0, second=0, microsecond=0)
+            ist_yesterday = ist_today - timedelta(days=1)
+            ist_week_start = ist_today - timedelta(days=ist_today.weekday())
+            ist_last_week_start = ist_week_start - timedelta(days=7)
+            ist_month_start = ist_today.replace(day=1)
+            ist_last_month_start = (ist_month_start - timedelta(days=1)).replace(day=1)
+            
+            # Convert IST boundaries back to UTC for database queries
+            today_utc = ist_today - ist_offset
+            yesterday_utc = ist_yesterday - ist_offset
+            week_start_utc = ist_week_start - ist_offset
+            last_week_start_utc = ist_last_week_start - ist_offset
+            month_start_utc = ist_month_start - ist_offset
+            last_month_start_utc = ist_last_month_start - ist_offset
+            now_utc = now
             
             # Get overview metrics
             overview = AnalyticsService.get_overview_metrics(db)
             
             # Get detailed analytics with time periods
-            today_data = AnalyticsService.get_period_analytics(db, today, now)
-            yesterday_data = AnalyticsService.get_period_analytics(db, yesterday, today)
-            this_week_data = AnalyticsService.get_period_analytics(db, week_start, now)
-            last_week_data = AnalyticsService.get_period_analytics(db, last_week_start, week_start)
-            this_month_data = AnalyticsService.get_period_analytics(db, month_start, now)
-            last_month_data = AnalyticsService.get_period_analytics(db, last_month_start, month_start)
+            today_data = AnalyticsService.get_period_analytics(db, today_utc, now_utc)
+            yesterday_data = AnalyticsService.get_period_analytics(db, yesterday_utc, today_utc)
+            this_week_data = AnalyticsService.get_period_analytics(db, week_start_utc, now_utc)
+            last_week_data = AnalyticsService.get_period_analytics(db, last_week_start_utc, week_start_utc)
+            this_month_data = AnalyticsService.get_period_analytics(db, month_start_utc, now_utc)
+            last_month_data = AnalyticsService.get_period_analytics(db, last_month_start_utc, month_start_utc)
             
             # Get specialized analytics
             revenue = AnalyticsService.get_revenue_analytics(db, 30)
@@ -52,7 +65,7 @@ class AnalyticsService:
             )
             
             # Get peak hour analysis
-            peak_hour = AnalyticsService.get_peak_hour_analysis(db, today, now)
+            peak_hour = AnalyticsService.get_peak_hour_analysis(db, today_utc, now_utc)
             
             # Get status breakdown
             status_breakdown = AnalyticsService.get_status_breakdown(db)
@@ -191,11 +204,22 @@ class AnalyticsService:
         Get overview metrics with day-over-day comparisons
         """
         try:
+            # Get current IST time by adding 5.5 hours to UTC
             now = datetime.utcnow()
-            today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            yesterday_start = today_start - timedelta(days=1)
-            week_start = now - timedelta(days=now.weekday())
-            last_week_start = week_start - timedelta(weeks=1)
+            ist_offset = timedelta(hours=5, minutes=30)
+            ist_now = now + ist_offset
+            
+            # Calculate IST date boundaries
+            ist_today = ist_now.replace(hour=0, minute=0, second=0, microsecond=0)
+            ist_yesterday = ist_today - timedelta(days=1)
+            ist_week_start = ist_today - timedelta(days=ist_today.weekday())
+            ist_last_week_start = ist_week_start - timedelta(weeks=1)
+            
+            # Convert IST boundaries back to UTC for database queries
+            today_start = ist_today - ist_offset
+            yesterday_start = ist_yesterday - ist_offset
+            week_start = ist_week_start - ist_offset
+            last_week_start = ist_last_week_start - ist_offset
             month_start = now.replace(day=1)
             last_month_start = (month_start - timedelta(days=1)).replace(day=1)
             
@@ -392,6 +416,8 @@ class AnalyticsService:
                 MenuItem.name,
                 func.sum(OrderItem.quantity).label('total_quantity'),
                 func.sum(OrderItem.quantity * MenuItem.price).label('total_revenue')
+            ).select_from(
+                MenuItem
             ).join(
                 OrderItem, MenuItem.id == OrderItem.menu_item_id
             ).join(
@@ -469,14 +495,24 @@ class AnalyticsService:
         Get detailed revenue analytics
         """
         try:
+            # Get current IST time by adding 5.5 hours to UTC
             now = datetime.utcnow()
-            start_date = now - timedelta(days=days)
+            ist_offset = timedelta(hours=5, minutes=30)
+            ist_now = now + ist_offset
             
-            # Daily revenue
+            # Calculate IST date boundaries
+            ist_today = ist_now.replace(hour=0, minute=0, second=0, microsecond=0)
+            today_utc = ist_today - ist_offset
+            
+            start_date = today_utc - timedelta(days=days)
+            
+            # Daily revenue - use IST date conversion
             daily_revenue = db.query(
-                func.date(Order.created_at).label('date'),
+                func.date(Order.created_at + ist_offset).label('date'),
                 func.count(Order.id).label('orders'),
                 func.sum(OrderItem.quantity * MenuItem.price).label('revenue')
+            ).select_from(
+                Order
             ).join(
                 OrderItem, Order.id == OrderItem.order_id
             ).join(
@@ -487,9 +523,9 @@ class AnalyticsService:
                     Order.status == 'completed'
                 )
             ).group_by(
-                func.date(Order.created_at)
+                func.date(Order.created_at + ist_offset)
             ).order_by(
-                func.date(Order.created_at)
+                func.date(Order.created_at + ist_offset)
             ).all()
             
             # Calculate average order value for each day
@@ -508,25 +544,26 @@ class AnalyticsService:
                     'avg_order_value': float(avg_order_value)
                 })
             
-            # Hourly revenue (today only)
-            today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            # Hourly revenue (today only) - use IST time
             hourly_revenue = db.query(
-                func.extract('hour', Order.created_at).label('hour'),
+                func.extract('hour', Order.created_at + ist_offset).label('hour'),
                 func.count(Order.id).label('orders'),
                 func.sum(OrderItem.quantity * MenuItem.price).label('revenue')
+            ).select_from(
+                Order
             ).join(
                 OrderItem, Order.id == OrderItem.order_id
             ).join(
                 MenuItem, MenuItem.id == OrderItem.menu_item_id
             ).filter(
                 and_(
-                    Order.created_at >= today_start,
+                    Order.created_at >= today_utc,
                     Order.status == 'completed'
                 )
             ).group_by(
-                func.extract('hour', Order.created_at)
+                func.extract('hour', Order.created_at + ist_offset)
             ).order_by(
-                func.extract('hour', Order.created_at)
+                func.extract('hour', Order.created_at + ist_offset)
             ).all()
             
             hourly_data = []
@@ -542,6 +579,8 @@ class AnalyticsService:
                 func.extract('dow', Order.created_at).label('day_of_week'),
                 func.count(Order.id).label('orders'),
                 func.sum(OrderItem.quantity * MenuItem.price).label('revenue')
+            ).select_from(
+                Order
             ).join(
                 OrderItem, Order.id == OrderItem.order_id
             ).join(
@@ -595,6 +634,8 @@ class AnalyticsService:
                 func.sum(OrderItem.quantity).label('total_quantity'),
                 func.sum(OrderItem.quantity * MenuItem.price).label('total_revenue'),
                 func.count(func.distinct(OrderItem.order_id)).label('order_count')
+            ).select_from(
+                MenuItem
             ).join(
                 OrderItem, MenuItem.id == OrderItem.menu_item_id
             ).join(
@@ -821,8 +862,16 @@ class AnalyticsService:
         Get enhanced kitchen-specific analytics for operational efficiency
         """
         try:
+            # Get current IST time by adding 5.5 hours to UTC
             now = datetime.utcnow()
-            today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            ist_offset = timedelta(hours=5, minutes=30)
+            ist_now = now + ist_offset
+            
+            # Calculate IST date boundaries
+            ist_today = ist_now.replace(hour=0, minute=0, second=0, microsecond=0)
+            
+            # Convert IST boundaries back to UTC for database queries
+            today_start = ist_today - ist_offset
             
             # Get today's orders
             today_orders = db.query(Order).filter(Order.created_at >= today_start).all()

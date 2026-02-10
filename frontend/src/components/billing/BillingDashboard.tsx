@@ -12,7 +12,6 @@ import {
   FileText, 
   Plus, 
   Search, 
-  Download, 
   Eye, 
   Edit, 
   Trash2,
@@ -25,12 +24,6 @@ import {
   CheckCircle,
   Clock,
   DollarSign,
-  Users,
-  ShoppingCart,
-  Activity,
-  BarChart3,
-  PieChart,
-  Filter,
   RefreshCw,
   Mail,
   Phone,
@@ -50,8 +43,11 @@ import {
   TrendingDown,
   AlertTriangle,
   Info,
-  MoreHorizontal
+  MoreHorizontal,
+  Smartphone,
+  Wallet
 } from 'lucide-react';
+import { formatDateOnly } from '@/utils/istTime';
 
 interface Invoice {
   id: string;
@@ -144,6 +140,8 @@ interface CustomerBillingSummary {
   average_order_value: number;
   last_invoice_date?: string;
 }
+
+interface Payment {
   invoice_id: string;
   payment_reference: string;
   amount: number;
@@ -226,6 +224,35 @@ export default function BillingDashboard() {
     }
   };
 
+  const deleteInvoice = async (invoiceId: string) => {
+    if (!window.confirm('Are you sure you want to delete this invoice?')) {
+      return;
+    }
+    
+    try {
+      const token = localStorage.getItem('canteen_token');
+      const response = await fetch(`http://localhost:8000/api/billing/invoices/${invoiceId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        alert(result.message || 'Invoice deleted successfully');
+        fetchBillingData(); // Refresh the data
+      } else {
+        const errorData = await response.json();
+        alert(`Failed to delete invoice: ${errorData.detail || 'Unknown error'}`);
+      }
+    } catch (error) {
+      console.error('Error deleting invoice:', error);
+      alert('Error deleting invoice');
+    }
+  };
+
   useEffect(() => {
     fetchBillingData();
   }, []);
@@ -278,11 +305,7 @@ export default function BillingDashboard() {
 
   // Format date
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-IN', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
+    return formatDateOnly(dateString);
   };
 
   if (loading) {
@@ -501,12 +524,20 @@ export default function BillingDashboard() {
                         <Button variant="outline" size="sm">
                           <Eye className="h-4 w-4" />
                         </Button>
-                        <Button variant="outline" size="sm">
-                          <Download className="h-4 w-4" />
-                        </Button>
                         {invoice.status === 'pending' && (
                           <Button variant="outline" size="sm" className="text-green-600">
                             <CheckCircle className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {(invoice.status === 'pending' || invoice.status === 'paid') && (
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            className="text-red-600" 
+                            title="Delete Invoice"
+                            onClick={() => deleteInvoice(invoice.id)}
+                          >
+                            <Trash2 className="h-4 w-4" />
                           </Button>
                         )}
                       </div>

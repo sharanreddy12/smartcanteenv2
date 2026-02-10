@@ -2,18 +2,44 @@ import logging
 
 from sqlalchemy.orm import Session
 from app.models.menu import MenuItem
+from app.core.categories import migrate_legacy_category
 
 logger = logging.getLogger(__name__)
 
 
 def get_menu(db: Session):
-    return db.query(MenuItem).filter(MenuItem.is_available == True).all()
+    """Get all available menu items with category migration"""
+    items = db.query(MenuItem).filter(MenuItem.is_available == True).all()
+    
+    # Migrate legacy categories to canonical keys
+    for item in items:
+        if item.category and not item.category.startswith('_'):  # Skip if already migrated
+            try:
+                # Check if category is already a valid key
+                from app.core.categories import is_valid_category
+                if not is_valid_category(item.category):
+                    # Migrate legacy category to canonical key
+                    item.category = migrate_legacy_category(item.category)
+                    db.commit()
+            except Exception as e:
+                logger.warning(f"Failed to migrate category for item {item.id}: {e}")
+                # Set default category if migration fails
+                item.category = "main_course"
+                db.commit()
+    
+    return items
 
 
 def create_menu_item(db: Session, data, admin_id: int):
+    """Create menu item with category migration"""
     try:
         payload = data.dict()
         logger.info(f"Creating menu item with payload: {payload}")
+        
+        # Migrate category if needed
+        if 'category' in payload:
+            payload['category'] = migrate_legacy_category(payload['category'])
+        
         item = MenuItem(**payload)
         db.add(item)
         db.commit()
@@ -26,11 +52,18 @@ def create_menu_item(db: Session, data, admin_id: int):
 
 
 def update_menu_item(db: Session, item_id: int, data):
+    """Update menu item with category migration"""
     item = db.query(MenuItem).filter(MenuItem.id == item_id).first()
     if not item:
         return None
 
-    for key, value in data.dict(exclude_unset=True).items():
+    update_data = data.dict(exclude_unset=True)
+    
+    # Migrate category if present
+    if 'category' in update_data:
+        update_data['category'] = migrate_legacy_category(update_data['category'])
+
+    for key, value in update_data.items():
         setattr(item, key, value)
 
     db.commit()

@@ -50,7 +50,60 @@ export default function Kitchen() {
   const [showAnalytics, setShowAnalytics] = useState(false);
 
   const activeOrders = orders.filter(o => o.status !== 'completed');
-  const completedOrders = orders.filter(o => o.status === 'completed').slice(0, 5);
+  
+  // State for toggle between today's orders and last 30 days
+  const [showTodayOnly, setShowTodayOnly] = useState(true);
+  
+  // Get today's date in IST for comparison using utility functions
+  const todayDateString = getCurrentISTDate();
+  console.log('📅 Today\'s date (IST):', todayDateString);
+  
+  // Filter completed orders based on toggle
+  const completedOrders = orders.filter(o => o.status === 'completed');
+  const todayCompletedOrders = completedOrders.filter(order => {
+    // Get current date in IST (YYYY-MM-DD format for comparison)
+    const now = new Date();
+    const utcTime = now.getTime();
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const istNow = new Date(utcTime + istOffset);
+    const todayISTString = istNow.toISOString().split('T')[0];
+    
+    // Convert order date to IST and get YYYY-MM-DD format
+    const orderUtcTime = order.createdAt.getTime();
+    const orderIstTime = new Date(orderUtcTime + istOffset);
+    const orderISTString = orderIstTime.toISOString().split('T')[0];
+    
+    console.log('🔍 Date comparison (fixed):', {
+      orderId: order.id,
+      orderCreatedAt: order.createdAt,
+      orderISTString: orderISTString,
+      todayISTString: todayISTString,
+      isToday: orderISTString === todayISTString,
+      displayDate: formatISTDate(order.createdAt)
+    });
+    
+    return orderISTString === todayISTString;
+  });
+  
+  // Get orders from last 30 days
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  const last30DaysOrders = completedOrders
+    .filter(o => new Date(o.createdAt) >= thirtyDaysAgo)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  
+  // Use appropriate orders based on toggle
+  const displayOrders = showTodayOnly ? todayCompletedOrders.slice(0, 5) : last30DaysOrders;
+  
+  console.log('📊 Order counts:', {
+    totalOrders: orders.length,
+    activeOrders: activeOrders.length,
+    completedOrders: completedOrders.length,
+    todayCompletedOrders: todayCompletedOrders.length,
+    last30DaysOrders: last30DaysOrders.length,
+    showTodayOnly: showTodayOnly,
+    displayOrders: displayOrders.length
+  });
 
   // Update current time every minute
   useEffect(() => {
@@ -110,8 +163,21 @@ export default function Kitchen() {
 
   // Fetch all orders on component mount
   useEffect(() => {
+    console.log('🍳 Kitchen page mounting, fetching all orders...');
     fetchAllOrders();
   }, []);
+
+  // Update derived state when orders change
+  useEffect(() => {
+    console.log('📋 Orders updated:', orders.length);
+    console.log('📋 Order details:', orders.map(o => ({
+      id: o.id,
+      status: o.status,
+      userName: o.userName,
+      createdAt: o.createdAt,
+      items: o.items.length
+    })));
+  }, [orders]);
 
   const handleLogout = () => {
     logout();
@@ -292,38 +358,114 @@ export default function Kitchen() {
           })}
         </div>
 
-        {/* Recently Completed */}
+        {/* Completed Orders with Toggle */}
         {completedOrders.length > 0 && (
           <div>
-            <h2 className="font-semibold text-foreground mb-4 flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-primary" />
-              Recently Completed
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {completedOrders.map((order) => (
-                <div
-                  key={order.id}
-                  className="bg-muted/50 rounded-lg p-3 flex items-center gap-3"
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-semibold text-foreground flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-primary" />
+                {showTodayOnly ? 'Today\'s Completed Orders' : 'Last 30 Days Orders'}
+              </h2>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant={showTodayOnly ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setShowTodayOnly(true)}
+                  className="h-8"
                 >
-                  <CheckCircle2 className="h-5 w-5 text-primary" />
-                  <div className="flex-1">
-                    <p className="font-medium text-sm">{order.userName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {order.items.length} items • ₹{order.totalPrice.toFixed(2)}
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleDeleteOrder(order.id)}
-                    className="h-6 w-6 text-red-500 hover:text-red-700 hover:bg-red-50"
-                    title="Delete order"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
-              ))}
+                  Today
+                </Button>
+                <Button
+                  variant={!showTodayOnly ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setShowTodayOnly(false)}
+                  className="h-8"
+                >
+                  Last 30 Days
+                </Button>
+              </div>
             </div>
+            
+            {showTodayOnly ? (
+              // Today's completed orders - grid layout
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {displayOrders.map((order) => (
+                  <div
+                    key={order.id}
+                    className="bg-muted/50 rounded-lg p-3 flex items-center gap-3"
+                  >
+                    <CheckCircle2 className="h-5 w-5 text-primary" />
+                    <div className="flex-1">
+                      <p className="font-medium text-sm">{order.userName}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {order.items.length} items • ₹{order.totalPrice.toFixed(2)}
+                      </p>
+                      <p className="text-xs text-primary font-medium">
+                        {formatISTDate(order.createdAt)}
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleDeleteOrder(order.id)}
+                      className="h-6 w-6 text-red-500 hover:text-red-700 hover:bg-red-50"
+                      title="Delete order"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              // Last 30 days orders - list layout
+              <div className="bg-card rounded-xl border p-4">
+                <div className="space-y-3 max-h-96 overflow-y-auto">
+                  {displayOrders.map((order) => (
+                    <div
+                      key={order.id}
+                      className="flex items-center justify-between p-3 bg-muted/30 rounded-lg hover:bg-muted/50 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <CheckCircle2 className="h-4 w-4 text-primary" />
+                        <div>
+                          <p className="font-medium text-sm">{order.userName}</p>
+                          <p className="text-xs text-muted-foreground">
+                            #{order.id.slice(-4)} • {order.items.length} items • ₹{order.totalPrice.toFixed(2)}
+                          </p>
+                          <p className="text-xs text-primary font-medium">
+                            {formatISTDate(order.createdAt)} • {formatISTTime(order.createdAt)}
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleDeleteOrder(order.id)}
+                        className="h-6 w-6 text-red-500 hover:text-red-700 hover:bg-red-50"
+                        title="Delete order"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            {displayOrders.length === 0 && (
+              <div className="text-center py-8 text-muted-foreground">
+                <CheckCircle2 className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                <p className="font-medium">
+                  {showTodayOnly ? 'No orders completed today' : 'No orders in the last 30 days'}
+                </p>
+                <p className="text-sm">
+                  {showTodayOnly 
+                    ? 'Completed orders will appear here throughout the day' 
+                    : 'Completed orders from the past month will appear here'
+                  }
+                </p>
+              </div>
+            )}
           </div>
         )}
 

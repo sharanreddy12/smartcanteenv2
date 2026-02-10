@@ -20,6 +20,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -31,6 +32,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -42,6 +44,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -53,6 +56,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -64,6 +68,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -75,6 +80,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -86,6 +92,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -97,6 +104,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     
@@ -110,6 +118,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -121,6 +130,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -132,6 +142,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -143,6 +154,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     
@@ -156,6 +168,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -167,6 +180,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -178,6 +192,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -189,6 +204,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     
@@ -202,6 +218,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -213,6 +230,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -224,6 +242,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -235,6 +254,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -246,6 +266,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -257,6 +278,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -268,6 +290,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -279,6 +302,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -290,6 +314,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -301,6 +326,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     
@@ -314,6 +340,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -325,6 +352,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -336,6 +364,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -347,6 +376,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     
@@ -360,6 +390,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -371,6 +402,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -382,6 +414,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -393,6 +426,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -404,6 +438,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -415,6 +450,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -426,6 +462,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -437,6 +474,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     
@@ -450,6 +488,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -461,6 +500,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -472,6 +512,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -483,6 +524,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -494,6 +536,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -505,6 +548,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -516,6 +560,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -527,6 +572,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     
@@ -540,6 +586,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -551,6 +598,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -562,6 +610,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -573,6 +622,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -584,6 +634,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': True,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     
@@ -597,6 +648,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -608,6 +660,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -619,6 +672,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -630,6 +684,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -641,6 +696,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -652,6 +708,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -663,6 +720,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     
@@ -676,6 +734,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -687,6 +746,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -698,6 +758,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -709,6 +770,7 @@ menu_items = [
         'is_vegetarian': False,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     
@@ -722,6 +784,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -733,6 +796,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     },
     {
@@ -744,6 +808,7 @@ menu_items = [
         'is_vegetarian': True,
         'is_spicy': False,
         'is_available': True,
+        'present_stocks': 50,
         'image_url': '/api/placeholder/300/200'
     }
 ]

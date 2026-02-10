@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -9,10 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar
+} from 'recharts';
+import { 
   FileText, 
   Plus, 
   Search, 
-  Download, 
   Eye, 
   Edit, 
   Trash2,
@@ -52,8 +54,10 @@ import {
   Info,
   MoreHorizontal,
   Smartphone,
-  Wallet
+  Wallet,
+  Save
 } from 'lucide-react';
+import { formatDateOnly, getCurrentISTDateForAPI, getBusinessDayForAPI, getISTDateRange } from '@/utils/istTime';
 
 interface Invoice {
   id: string;
@@ -65,6 +69,7 @@ interface Invoice {
   discount_amount: number;
   total_amount: number;
   status: string;
+  invoice_date: string;  // Canonical business date in IST
   due_date?: string;
   paid_date?: string;
   notes?: string;
@@ -138,17 +143,40 @@ interface RevenueSummary {
 
 const BillingDashboardEnhanced: React.FC = () => {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
+  const [allPayments, setAllPayments] = useState<Payment[]>([]);
   const [settings, setSettings] = useState<BillingSettings | null>(null);
   const [revenueSummary, setRevenueSummary] = useState<RevenueSummary | null>(null);
+  const [dailyRevenue, setDailyRevenue] = useState<any[]>([]);
+  const [performanceMetrics, setPerformanceMetrics] = useState<any>(null);
+  
+  // KPI state variables (canonical data flow)
+  const [totalRevenue, setTotalRevenue] = useState<number>(0);
+  const [totalInvoices, setTotalInvoices] = useState<number>(0);
+  const [pendingInvoices, setPendingInvoices] = useState<number>(0);
+  const [avgOrderValue, setAvgOrderValue] = useState<number>(0);
+  
+  // Payment method dialog state
+  const [showPaymentMethodDialog, setShowPaymentMethodDialog] = useState(false);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('cash');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+  
+  // Date range state
+  const [dateRange, setDateRange] = useState<'today' | 'week' | 'month' | 'custom'>('today');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
+
+  // Debug dateRange changes
+  useEffect(() => {
+    console.log('DateRange changed to:', dateRange);
+  }, [dateRange]);
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('all');
   const [expandedInvoice, setExpandedInvoice] = useState<string | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showViewDialog, setShowViewDialog] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState<string | null>(null);
   
@@ -166,13 +194,188 @@ const BillingDashboardEnhanced: React.FC = () => {
   const [isCreating, setIsCreating] = useState(false);
   const [createSuccess, setCreateSuccess] = useState(false);
 
-  // Fetch data from API
+  // Simple date formatter for invoice dates (already in IST)
+  const formatInvoiceDate = (dateString: string): string => {
+    try {
+      const date = new Date(dateString);
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const day = date.getDate();
+      const month = months[date.getMonth()];
+      const year = date.getFullYear();
+      return `${day} ${month} ${year}`;
+    } catch (error) {
+      console.error('Error formatting invoice date:', error);
+      return dateString;
+    }
+  };
+
+  // Helper function to get date range using IST time
+  const getDateRange = () => {
+    // Get business day for "today" filter (more appropriate for billing)
+    const businessDayStr = getBusinessDayForAPI();
+    const todayStr = getCurrentISTDateForAPI(); // Keep for reference
+    
+    let dateRangeResult;
+    switch (dateRange) {
+      case 'today':
+        // Use business day for today filter to show current business day invoices
+        dateRangeResult = { start: businessDayStr, end: businessDayStr };
+        break;
+      case 'week':
+        // Use IST date range for last 7 days (6 days back to include today)
+        dateRangeResult = getISTDateRange(6);
+        break;
+      case 'month':
+        // Use IST date range for last 30 days (29 days back to include today)
+        dateRangeResult = getISTDateRange(29);
+        break;
+      case 'custom':
+        dateRangeResult = { start: startDate || businessDayStr, end: endDate || businessDayStr };
+        break;
+      default:
+        dateRangeResult = { start: businessDayStr, end: businessDayStr };
+    }
+    
+    console.log('📅 Date Range Calculation:', {
+      dateRange,
+      businessDayStr,
+      todayStr,
+      result: dateRangeResult,
+      explanation: `Filtering from ${dateRangeResult.start} to ${dateRangeResult.end}`
+    });
+    
+    return dateRangeResult;
+  };
+
+  // Fetch data from API - combine initial load and date range changes
   useEffect(() => {
+    console.log('🔄 useEffect triggered - dateRange:', dateRange, 'startDate:', startDate, 'endDate:', endDate);
     fetchBillingData();
-  }, []);
+  }, [dateRange, startDate, endDate]);
 
   const fetchBillingData = async () => {
     try {
+      setLoading(true); // Set loading to true at the start
+      const token = localStorage.getItem('canteen_token');
+      if (!token) {
+        setError('Authentication token not found');
+        setLoading(false);
+        return;
+      }
+
+      const headers = {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      };
+
+      // Get date range
+      const { start, end } = getDateRange();
+      
+      console.log('📅 Billing Dashboard: Fetching filtered invoices for:', {
+        dateRange,
+        start,
+        end,
+        today: new Date().toISOString().split('T')[0]
+      });
+      
+      // PRIMARY DATA SOURCE: Fetch filtered invoices (canonical dataset)
+      const invoicesRes = await fetch(`http://localhost:8000/api/billing/invoices?start_date=${start}&end_date=${end}`, { headers });
+      
+      if (!invoicesRes.ok) {
+        throw new Error('Failed to fetch invoices');
+      }
+      
+      const filteredInvoices = await invoicesRes.json();
+      
+      console.log('📋 API Response Details:', {
+        dateRange,
+        apiParams: { start, end },
+        totalInvoicesReturned: filteredInvoices.length,
+        invoiceDetails: filteredInvoices.map(inv => ({
+          invoice_number: inv.invoice_number,
+          invoice_date: inv.invoice_date,
+          status: inv.status,
+          amount: inv.total_amount
+        }))
+      });
+      
+      // SECONDARY DATA: Fetch settings, payments, and analytics data (all date-filtered for consistency)
+      const [settingsRes, paymentsRes, revenueRes, dailyRevenueRes, performanceRes] = await Promise.all([
+        fetch('http://localhost:8000/api/billing/settings', { headers }),
+        fetch(`http://localhost:8000/api/billing/payments?start_date=${start}&end_date=${end}`, { headers }),
+        fetch(`http://localhost:8000/api/billing/revenue/summary?start_date=${start}&end_date=${end}`, { headers }),
+        fetch(`http://localhost:8000/api/billing/revenue/daily?days=${dateRange === 'today' ? 1 : dateRange === 'week' ? 7 : 30}`, { headers }),
+        fetch(`http://localhost:8000/api/billing/performance/metrics?start_date=${start}&end_date=${end}`, { headers })
+      ]);
+
+      const settings = settingsRes.ok ? await settingsRes.json() : null;
+      const payments = paymentsRes.ok ? await paymentsRes.json() : [];
+      const revenueSummaryData = revenueRes.ok ? await revenueRes.json() : null;
+      const dailyRevenueData = dailyRevenueRes.ok ? await dailyRevenueRes.json() : null;
+      const performanceData = performanceRes.ok ? await performanceRes.json() : null;
+      
+      // CANONICAL KPI CALCULATIONS (from same filtered dataset)
+      const paidInvoices = filteredInvoices.filter(inv => inv.status === 'paid');
+      const pendingInvoices = filteredInvoices.filter(inv => inv.status === 'pending' && inv.total_amount > 0);
+      
+      const totalRevenue = paidInvoices.reduce((sum, inv) => sum + inv.total_amount, 0);
+      const totalInvoices = filteredInvoices.length;
+      const pendingCount = pendingInvoices.length;
+      const avgOrderValue = paidInvoices.length > 0 ? totalRevenue / paidInvoices.length : 0;
+      
+      console.log('📊 KPIs from filtered dataset:', {
+        totalInvoices: filteredInvoices.length,
+        paidInvoices: paidInvoices.length,
+        pendingCount: pendingInvoices.length,
+        totalRevenue,
+        avgOrderValue
+      });
+      
+      const daysParam = dateRange === 'today' ? 1 : dateRange === 'week' ? 7 : 30;
+      
+      console.log('📊 Analytics Data Fetched:', {
+        dateRange,
+        dateParams: { start, end },
+        daysParam,
+        revenueSummary: revenueSummaryData ? '✅ fetched' : '❌ failed',
+        dailyRevenue: dailyRevenueData ? `✅ ${dailyRevenueData.daily_revenue?.length || 0} days` : '❌ failed',
+        performanceMetrics: performanceData ? '✅ fetched' : '❌ failed'
+      });
+      
+      // Set state with canonical data
+      console.log('📊 Setting state with:', {
+        invoicesCount: filteredInvoices.length,
+        totalRevenue,
+        totalInvoices,
+        pendingCount,
+        avgOrderValue
+      });
+      setInvoices(filteredInvoices);
+      setSettings(settings);
+      setAllPayments(payments);
+      setRevenueSummary(revenueSummaryData);
+      setDailyRevenue(dailyRevenueData?.daily_revenue || dailyRevenueData || []);
+      setPerformanceMetrics(performanceData);
+      setTotalRevenue(totalRevenue);
+      setTotalInvoices(totalInvoices);
+      setPendingInvoices(pendingCount);
+      setAvgOrderValue(avgOrderValue);
+      setError(null);
+      setLoading(false); // Set loading to false on success
+      
+    } catch (error) {
+      console.error('Error fetching billing data:', error);
+      setError('Failed to load billing data');
+      setLoading(false); // Set loading to false on error
+    }
+  };
+
+  // Save billing settings
+  const saveSettings = async () => {
+    if (!settings) return;
+    
+    try {
+      setSavingSettings(true);
       const token = localStorage.getItem('canteen_token');
       if (!token) {
         setError('Authentication token not found');
@@ -184,38 +387,51 @@ const BillingDashboardEnhanced: React.FC = () => {
         'Content-Type': 'application/json'
       };
 
-      // Fetch all billing data
-      const [invoicesRes, settingsRes, revenueRes] = await Promise.all([
-        fetch('http://localhost:8000/api/billing/invoices', { headers }),
-        fetch('http://localhost:8000/api/billing/settings', { headers }),
-        fetch('http://localhost:8000/api/billing/revenue/summary', { headers })
-      ]);
+      const response = await fetch('http://localhost:8000/api/billing/settings', {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(settings)
+      });
 
-      if (invoicesRes.ok) {
-        const invoicesData = await invoicesRes.json();
-        setInvoices(invoicesData);
+      if (response.ok) {
+        const updatedSettings = await response.json();
+        setSettings(updatedSettings);
+        // Show success message (you could use a toast here)
+        alert('Settings saved successfully!');
+      } else {
+        throw new Error('Failed to save settings');
       }
-
-      if (settingsRes.ok) {
-        const settingsData = await settingsRes.json();
-        setSettings(settingsData);
-      }
-
-      if (revenueRes.ok) {
-        const revenueData = await revenueRes.json();
-        setRevenueSummary(revenueData);
-      }
-
     } catch (err) {
-      setError('Failed to fetch billing data');
-      console.error('Error fetching billing data:', err);
+      console.error('Error saving settings:', err);
+      alert('Failed to save settings');
     } finally {
-      setLoading(false);
+      setSavingSettings(false);
     }
   };
 
   // Create manual invoice
   const createManualInvoice = async () => {
+    console.log('Creating invoice with data:', createInvoiceData);
+    
+    // Validate form data
+    const customerId = parseInt(createInvoiceData.customer_id);
+    const hasCustomerId = !isNaN(customerId) && customerId > 0;
+    const hasCustomerName = createInvoiceData.customer_name && createInvoiceData.customer_name.trim() !== '';
+    const hasValidItems = createInvoiceData.items.some(item => item.name && item.name.trim() !== '' && item.price > 0);
+    
+    console.log('Validation:', {
+      customerId,
+      hasCustomerId,
+      hasCustomerName,
+      hasValidItems,
+      items: createInvoiceData.items
+    });
+    
+    if (!hasCustomerId || !hasCustomerName || !hasValidItems) {
+      setError('Please fill in all required fields: valid Customer ID (number > 0), Customer Name, and at least one item with name and price > 0');
+      return;
+    }
+    
     setIsCreating(true);
     try {
       const token = localStorage.getItem('canteen_token');
@@ -236,16 +452,16 @@ const BillingDashboardEnhanced: React.FC = () => {
       const totalAmount = subtotal + taxAmount;
 
       const invoicePayload = {
-        customer_id: parseInt(createInvoiceData.customer_id),
-        customer_name: createInvoiceData.customer_name,
-        customer_email: createInvoiceData.customer_email,
-        customer_phone: createInvoiceData.customer_phone,
+        customer_id: parseInt(createInvoiceData.customer_id) || 0,
+        customer_name: createInvoiceData.customer_name || '',
+        customer_email: createInvoiceData.customer_email || '',
+        customer_phone: createInvoiceData.customer_phone || '',
         items: createInvoiceData.items.filter(item => item.name && item.price > 0),
         subtotal,
         tax_amount: taxAmount,
         total_amount: totalAmount,
-        notes: createInvoiceData.notes,
-        payment_method: createInvoiceData.payment_method
+        notes: createInvoiceData.notes || '',
+        payment_method: createInvoiceData.payment_method || 'cash'
       };
 
       const response = await fetch('http://localhost:8000/api/billing/invoices', {
@@ -256,6 +472,7 @@ const BillingDashboardEnhanced: React.FC = () => {
 
       if (response.ok) {
         const newInvoice = await response.json();
+        console.log('Invoice created successfully:', newInvoice);
         setInvoices([newInvoice, ...invoices]);
         setCreateSuccess(true);
         setIsCreateDialogOpen(false);
@@ -277,8 +494,11 @@ const BillingDashboardEnhanced: React.FC = () => {
         // Hide success message after 3 seconds
         setTimeout(() => setCreateSuccess(false), 3000);
       } else {
-        const errorData = await response.json();
-        setError(errorData.detail || 'Failed to create invoice');
+        const errorData = await response.json().catch(() => ({}));
+        const errorMessage = errorData.detail || 'Failed to create invoice';
+        console.error('Invoice creation error:', errorData);
+        setError(errorMessage);
+        // Don't close dialog on error so user can fix issues
       }
     } catch (err) {
       setError('Failed to create invoice');
@@ -323,30 +543,53 @@ const BillingDashboardEnhanced: React.FC = () => {
   };
 
   // Quick actions for invoices
-  const markInvoiceAsPaid = async (invoiceId: string) => {
+  const openPaymentMethodDialog = (invoiceId: string) => {
+    console.log('Opening payment method dialog for invoice:', invoiceId);
+    setSelectedInvoiceId(invoiceId);
+    setSelectedPaymentMethod('cash'); // Default to cash
+    setShowPaymentMethodDialog(true);
+  };
+
+  const markInvoiceAsPaid = async (invoiceId: string, paymentMethod: string) => {
+    console.log('Marking invoice as paid:', { invoiceId, paymentMethod });
     try {
       const token = localStorage.getItem('canteen_token');
-      if (!token) return;
+      if (!token) {
+        console.error('No token found');
+        return;
+      }
 
       const headers = {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json'
       };
 
+      const requestBody = { payment_method: paymentMethod };
+      console.log('Request body:', requestBody);
+      console.log('Request URL:', `http://localhost:8000/api/billing/invoices/${invoiceId}/mark-paid`);
+
       const response = await fetch(`http://localhost:8000/api/billing/invoices/${invoiceId}/mark-paid`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ payment_method: 'cash' })
+        body: JSON.stringify(requestBody)
       });
+
+      console.log('Response status:', response.status);
+      const responseData = await response.json();
+      console.log('Response data:', responseData);
 
       if (response.ok) {
         // Update local state
         setInvoices(invoices.map(inv => 
           inv.id === invoiceId 
-            ? { ...inv, status: 'paid', paid_date: new Date().toISOString() }
+            ? { ...inv, status: 'paid', paid_date: new Date().toISOString(), payment_method: paymentMethod }
             : inv
         ));
         fetchBillingData(); // Refresh data
+        setShowPaymentMethodDialog(false);
+        console.log('Invoice marked as paid successfully');
+      } else {
+        console.error('Failed to mark invoice as paid:', responseData);
       }
     } catch (err) {
       console.error('Error marking invoice as paid:', err);
@@ -381,35 +624,6 @@ const BillingDashboardEnhanced: React.FC = () => {
     setShowViewDialog(true);
   };
 
-  const downloadInvoice = async (invoice: Invoice) => {
-    try {
-      const token = localStorage.getItem('canteen_token');
-      const response = await fetch(`http://localhost:8000/api/billing/invoices/${invoice.id}/export`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `invoice-${invoice.invoice_number}.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-        document.body.removeChild(a);
-      } else {
-        alert('Failed to download invoice');
-      }
-    } catch (error) {
-      alert('Error downloading invoice');
-    }
-  };
-
   const deleteInvoice = async (invoiceId: string) => {
     try {
       const token = localStorage.getItem('canteen_token');
@@ -424,7 +638,6 @@ const BillingDashboardEnhanced: React.FC = () => {
       if (response.ok) {
         const result = await response.json();
         alert(result.message || 'Invoice deleted successfully');
-        setShowDeleteDialog(false);
         fetchBillingData();
       } else {
         const errorData = await response.json();
@@ -448,7 +661,7 @@ const BillingDashboardEnhanced: React.FC = () => {
 
       if (response.ok) {
         const userData = await response.json();
-        return userData.fullname || userData.name || `User ${userId}`;
+        return userData.fullname || userData.name || `User ${userId}`; 
       }
     } catch (error) {
       console.error('Error fetching user data:', error);
@@ -476,19 +689,45 @@ const BillingDashboardEnhanced: React.FC = () => {
     }
   };
 
-  const filteredInvoices = invoices.filter(invoice => {
-    const matchesSearch = invoice.invoice_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         invoice.customer_name?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || invoice.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  // CANONICAL DISPLAY FILTERING (uses same dataset as KPIs)
+  const filteredInvoicesForDisplay = useMemo(() => {
+    const filtered = invoices.filter(invoice => {
+      const matchesSearch = !searchTerm || 
+        invoice.invoice_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (invoice.customer_name && invoice.customer_name.toLowerCase().includes(searchTerm.toLowerCase()));
+      
+      const matchesStatus = statusFilter === 'all' || invoice.status === statusFilter;
+      
+      return matchesSearch && matchesStatus;
+    });
 
-  const totalRevenue = revenueSummary?.summary?.total_revenue || 0;
-  const totalInvoices = revenueSummary?.summary?.total_invoices || 0;
-  const paidInvoices = revenueSummary?.summary?.paid_invoices || 0;
-  const pendingInvoices = revenueSummary?.summary?.pending_invoices || 0;
-  const averageOrderValue = revenueSummary?.summary?.average_order_value || 0;
-  const growthRate = revenueSummary?.summary?.growth_rate || 0;
+    console.log('🔍 Display filtering:', {
+      totalInvoicesInState: invoices.length,
+      searchTerm,
+      statusFilter,
+      displayInvoicesCount: filtered.length
+    });
+
+    return filtered;
+  }, [invoices, searchTerm, statusFilter]);
+
+  // KPIs from canonical state (already calculated in fetchBillingData)
+  const displayTotalRevenue = totalRevenue;
+  const displayTotalInvoices = totalInvoices;
+  const displayPendingInvoices = pendingInvoices;
+  const displayAvgOrderValue = avgOrderValue;
+  const growthRate = 0; // Placeholder for growth rate calculation
+  const paidInvoices = displayTotalInvoices - displayPendingInvoices; // Calculate paid invoices
+
+  // Debug: Track invoice state changes
+  console.log('📋 Current invoice state:', {
+    invoicesLength: invoices.length,
+    totalInvoices,
+    displayTotalInvoices,
+    filteredInvoicesForDisplayLength: filteredInvoicesForDisplay.length,
+    invoiceNumbers: invoices.map(inv => inv.invoice_number),
+    filteredInvoiceNumbers: filteredInvoicesForDisplay.map(inv => inv.invoice_number)
+  });
 
   if (loading) {
     return (
@@ -523,6 +762,12 @@ const BillingDashboardEnhanced: React.FC = () => {
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Billing Dashboard</h1>
           <p className="text-gray-600 mt-1">Manage invoices, payments, and revenue analytics</p>
+          {/* UI Consistency Label */}
+          <div className="mt-2 p-2 bg-blue-50 rounded-lg">
+            <p className="text-sm text-blue-800">
+              Showing invoices for: <span className="font-semibold">{dateRange === 'today' ? 'Today' : dateRange === 'week' ? 'Last 7 Days' : dateRange === 'month' ? 'Last 30 Days' : 'Custom Range'}</span>
+            </p>
+          </div>
         </div>
         <div className="flex items-center space-x-3">
           <Button variant="outline" onClick={fetchBillingData}>
@@ -540,6 +785,14 @@ const BillingDashboardEnhanced: React.FC = () => {
               <DialogHeader>
                 <DialogTitle>Create New Invoice</DialogTitle>
               </DialogHeader>
+              {error && (
+                <div className="bg-red-50 border border-red-200 rounded-lg p-4 mx-6">
+                  <div className="flex items-center">
+                    <AlertCircle className="w-5 h-5 text-red-600 mr-2" />
+                    <span className="text-red-800">{error}</span>
+                  </div>
+                </div>
+              )}
               <div className="space-y-6">
                 {/* Customer Information */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -550,7 +803,10 @@ const BillingDashboardEnhanced: React.FC = () => {
                       type="number"
                       placeholder="Enter customer ID"
                       value={createInvoiceData.customer_id}
-                      onChange={(e) => setCreateInvoiceData({...createInvoiceData, customer_id: e.target.value})}
+                      onChange={(e) => {
+                        setCreateInvoiceData({...createInvoiceData, customer_id: e.target.value});
+                        setError(null); // Clear error when user types
+                      }}
                     />
                   </div>
                   <div>
@@ -559,7 +815,10 @@ const BillingDashboardEnhanced: React.FC = () => {
                       id="customer_name"
                       placeholder="Enter customer name"
                       value={createInvoiceData.customer_name}
-                      onChange={(e) => setCreateInvoiceData({...createInvoiceData, customer_name: e.target.value})}
+                      onChange={(e) => {
+                        setCreateInvoiceData({...createInvoiceData, customer_name: e.target.value});
+                        setError(null); // Clear error when user types
+                      }}
                     />
                   </div>
                   <div>
@@ -701,7 +960,7 @@ const BillingDashboardEnhanced: React.FC = () => {
                   </Button>
                   <Button 
                     onClick={createManualInvoice} 
-                    disabled={isCreating || !createInvoiceData.customer_id || !createInvoiceData.customer_name || createInvoiceData.items.every(item => !item.name)}
+                    disabled={isCreating || !parseInt(createInvoiceData.customer_id) || parseInt(createInvoiceData.customer_id) <= 0 || !createInvoiceData.customer_name?.trim() || !createInvoiceData.items.some(item => item.name?.trim() && item.price > 0)}
                   >
                     {isCreating ? (
                       <>
@@ -722,6 +981,80 @@ const BillingDashboardEnhanced: React.FC = () => {
         </div>
       </div>
 
+      {/* Date Range Selector */}
+      <Card className="mb-6">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center justify-between">
+            <div className="flex items-center">
+              <Calendar className="w-5 h-5 mr-2" />
+              Date Range
+            </div>
+            <div className="text-sm text-gray-500">
+              {dateRange === 'today' && 'Today'}
+              {dateRange === 'week' && 'Last 7 days'}
+              {dateRange === 'month' && 'Last 30 days'}
+              {dateRange === 'custom' && `${startDate} to ${endDate}`}
+            </div>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant={dateRange === 'today' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => {
+                console.log('Today button clicked, setting dateRange to today');
+                setDateRange('today');
+              }}
+            >
+              Today
+            </Button>
+            <Button
+              variant={dateRange === 'week' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => {
+                console.log('Week button clicked, setting dateRange to week');
+                setDateRange('week');
+              }}
+            >
+              Last 7 Days
+            </Button>
+            <Button
+              variant={dateRange === 'month' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setDateRange('month')}
+            >
+              Last 30 Days
+            </Button>
+            <Button
+              variant={dateRange === 'custom' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setDateRange('custom')}
+            >
+              Custom
+            </Button>
+            
+            {dateRange === 'custom' && (
+              <div className="flex gap-2 ml-4">
+                <Input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="w-auto"
+                />
+                <span className="self-center">to</span>
+                <Input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="w-auto"
+                />
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Key Metrics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <Card className="bg-gradient-to-r from-blue-500 to-blue-600 text-white">
@@ -732,17 +1065,24 @@ const BillingDashboardEnhanced: React.FC = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">₹{totalRevenue.toLocaleString()}</div>
-            <div className="flex items-center mt-2 text-blue-100">
-              {growthRate >= 0 ? (
-                <ArrowUpRight className="w-4 h-4 mr-1" />
-              ) : (
-                <ArrowDownRight className="w-4 h-4 mr-1" />
-              )}
-              <span className="text-sm">
-                {growthRate >= 0 ? '+' : ''}{growthRate.toFixed(1)}% from last month
-              </span>
-            </div>
+            <div className="text-3xl font-bold">₹{displayTotalRevenue.toLocaleString()}</div>
+            {displayTotalInvoices > 0 && (
+              <div className="flex items-center mt-2 text-blue-100">
+                {growthRate >= 0 ? (
+                  <ArrowUpRight className="w-4 h-4 mr-1" />
+                ) : (
+                  <ArrowDownRight className="w-4 h-4 mr-1" />
+                )}
+                <span className="text-sm">
+                  {growthRate >= 0 ? '+' : ''}{growthRate.toFixed(1)}% from last month
+                </span>
+              </div>
+            )}
+            {displayTotalInvoices === 0 && (
+              <div className="flex items-center mt-2 text-gray-400">
+                <span className="text-sm">No paid invoices yet</span>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -754,10 +1094,10 @@ const BillingDashboardEnhanced: React.FC = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">{totalInvoices}</div>
+            <div className="text-3xl font-bold">{displayTotalInvoices}</div>
             <div className="flex items-center mt-2 text-green-100">
               <CheckCircle className="w-4 h-4 mr-1" />
-              <span className="text-sm">{paidInvoices} paid</span>
+              <span className="text-sm">{displayTotalInvoices - displayPendingInvoices} paid</span>
             </div>
           </CardContent>
         </Card>
@@ -786,11 +1126,17 @@ const BillingDashboardEnhanced: React.FC = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">₹{averageOrderValue.toFixed(0)}</div>
-            <div className="flex items-center mt-2 text-purple-100">
-              <TrendingUp className="w-4 h-4 mr-1" />
-              <span className="text-sm">Per transaction</span>
-            </div>
+            <div className="text-3xl font-bold">₹{displayAvgOrderValue.toFixed(0)}</div>
+            {paidInvoices > 0 ? (
+              <div className="flex items-center mt-2 text-purple-100">
+                <TrendingUp className="w-4 h-4 mr-1" />
+                <span className="text-sm">Per paid transaction</span>
+              </div>
+            ) : (
+              <div className="flex items-center mt-2 text-gray-400">
+                <span className="text-sm">No paid transactions</span>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -853,18 +1199,14 @@ const BillingDashboardEnhanced: React.FC = () => {
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
                 <span className="flex items-center">
-                  <FileText className="w-5 h-5 mr-2" />
-                  Invoices ({filteredInvoices.length})
+                  <FileText className="w-4 h-4 mr-2" />
+                  Invoices ({filteredInvoicesForDisplay.length})
                 </span>
-                <Button variant="outline" size="sm">
-                  <Download className="w-4 h-4 mr-2" />
-                  Export
-                </Button>
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {filteredInvoices.map((invoice) => (
+                {filteredInvoicesForDisplay.map((invoice) => (
                   <div key={invoice.id} className="border rounded-lg p-4 hover:shadow-md transition-shadow">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-4">
@@ -878,7 +1220,7 @@ const BillingDashboardEnhanced: React.FC = () => {
                         </div>
                         <div className="flex items-center space-x-2 text-sm text-gray-600">
                           <Calendar className="w-4 h-4" />
-                          <span>{new Date(invoice.created_at).toLocaleDateString()}</span>
+                          <span>{formatInvoiceDate(invoice.invoice_date)}</span>
                         </div>
                       </div>
                       <div className="flex items-center space-x-4">
@@ -896,6 +1238,7 @@ const BillingDashboardEnhanced: React.FC = () => {
                           >
                             {expandedInvoice === invoice.id ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                           </Button>
+                          <div className="flex items-center gap-1">
                           <Button 
                             variant="ghost" 
                             size="sm" 
@@ -904,19 +1247,11 @@ const BillingDashboardEnhanced: React.FC = () => {
                           >
                             <Eye className="w-4 h-4" />
                           </Button>
-                          <Button 
-                            variant="ghost" 
-                            size="sm" 
-                            onClick={() => downloadInvoice(invoice)}
-                            title="Download Invoice"
-                          >
-                            <Download className="w-4 h-4" />
-                          </Button>
                           {invoice.status === 'pending' && (
                             <Button 
                               variant="ghost" 
                               size="sm" 
-                              onClick={() => markInvoiceAsPaid(invoice.id)}
+                              onClick={() => openPaymentMethodDialog(invoice.id)}
                               className="text-green-600 hover:text-green-700"
                               title="Mark as Paid"
                             >
@@ -947,8 +1282,7 @@ const BillingDashboardEnhanced: React.FC = () => {
                               <div className="absolute right-0 top-8 bg-white border border-gray-200 rounded-md shadow-lg z-10 min-w-[120px]">
                                 <button
                                   onClick={() => {
-                                    setSelectedInvoice(invoice);
-                                    setShowDeleteDialog(true);
+                                    deleteInvoice(invoice.id);
                                     setShowMoreMenu(null);
                                   }}
                                   className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
@@ -959,6 +1293,7 @@ const BillingDashboardEnhanced: React.FC = () => {
                               </div>
                             )}
                           </div>
+                        </div>
                         </div>
                       </div>
                     </div>
@@ -995,7 +1330,7 @@ const BillingDashboardEnhanced: React.FC = () => {
                   </div>
                 ))}
                 
-                {filteredInvoices.length === 0 && (
+                {filteredInvoicesForDisplay.length === 0 && (
                   <div className="text-center py-8 text-gray-500">
                     <FileText className="w-12 h-12 mx-auto mb-4 text-gray-300" />
                     <p>No invoices found</p>
@@ -1008,73 +1343,6 @@ const BillingDashboardEnhanced: React.FC = () => {
 
         {/* Analytics Tab */}
         <TabsContent value="analytics" className="space-y-6">
-          {/* Key Metrics */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Card className="bg-gradient-to-r from-blue-500 to-blue-600 text-white">
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-blue-100">Total Revenue</p>
-                    <p className="text-2xl font-bold">₹{(revenueSummary?.summary?.total_revenue || 0).toLocaleString()}</p>
-                    <div className="flex items-center mt-1 text-sm">
-                      <ArrowUpRight className="w-4 h-4 mr-1" />
-                      <span>+12.5%</span>
-                    </div>
-                  </div>
-                  <DollarSign className="w-8 h-8 text-blue-200" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-gradient-to-r from-green-500 to-green-600 text-white">
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-green-100">Paid Invoices</p>
-                    <p className="text-2xl font-bold">{revenueSummary?.summary?.paid_invoices || 0}</p>
-                    <div className="flex items-center mt-1 text-sm">
-                      <CheckCircle className="w-4 h-4 mr-1" />
-                      <span>{((revenueSummary?.summary?.paid_invoices || 0) / (revenueSummary?.summary?.total_invoices || 1) * 100).toFixed(1)}% rate</span>
-                    </div>
-                  </div>
-                  <FileText className="w-8 h-8 text-green-200" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-gradient-to-r from-orange-500 to-orange-600 text-white">
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-orange-100">Pending</p>
-                    <p className="text-2xl font-bold">{revenueSummary?.summary?.pending_invoices || 0}</p>
-                    <div className="flex items-center mt-1 text-sm">
-                      <Clock className="w-4 h-4 mr-1" />
-                      <span>Need attention</span>
-                    </div>
-                  </div>
-                  <AlertCircle className="w-8 h-8 text-orange-200" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-gradient-to-r from-purple-500 to-purple-600 text-white">
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-purple-100">Avg Order</p>
-                    <p className="text-2xl font-bold">₹{((revenueSummary?.summary?.total_revenue || 0) / (revenueSummary?.summary?.total_invoices || 1)).toFixed(0)}</p>
-                    <div className="flex items-center mt-1 text-sm">
-                      <TrendingUp className="w-4 h-4 mr-1" />
-                      <span>+8.2%</span>
-                    </div>
-                  </div>
-                  <Target className="w-8 h-8 text-purple-200" />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Revenue Chart */}
             <Card>
@@ -1084,20 +1352,50 @@ const BillingDashboardEnhanced: React.FC = () => {
                     <BarChart3 className="w-5 h-5 mr-2" />
                     Revenue Trend
                   </div>
-                  <div className="flex items-center text-sm text-gray-500">
-                    <Calendar className="w-4 h-4 mr-1" />
-                    Last 7 days
-                  </div>
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="h-64 flex items-center justify-center text-gray-500">
-                  <div className="text-center">
-                    <BarChart3 className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-                    <p>Revenue chart visualization</p>
-                    <p className="text-sm">Daily revenue trend analysis</p>
+                {dailyRevenue.length > 0 ? (
+                  <ResponsiveContainer width="100%" height={250}>
+                    <LineChart data={dailyRevenue}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis 
+                        dataKey="date" 
+                        tickFormatter={(value) => {
+                          const date = new Date(value);
+                          return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                        }}
+                      />
+                      <YAxis 
+                        domain={[0, 'dataMax + 1000']}
+                        tickFormatter={(value) => `₹${value}`}
+                      />
+                      <Tooltip 
+                        formatter={(value: any) => [`₹${value}`, 'Revenue']}
+                        labelFormatter={(label) => {
+                          const date = new Date(label);
+                          return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                        }}
+                      />
+                      <Line 
+                        type="monotone" 
+                        dataKey="revenue" 
+                        stroke="#3b82f6" 
+                        strokeWidth={2}
+                        dot={{ fill: '#3b82f6', r: 6 }}
+                        activeDot={{ r: 8 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-64 flex items-center justify-center text-gray-500">
+                    <div className="text-center">
+                      <BarChart3 className="w-12 h-12 mx-auto mb-4 text-gray-300" />
+                      <p>No revenue data available</p>
+                      <p className="text-sm">Revenue trends will appear here once invoices are paid</p>
+                    </div>
                   </div>
-                </div>
+                )}
               </CardContent>
             </Card>
 
@@ -1110,21 +1408,22 @@ const BillingDashboardEnhanced: React.FC = () => {
                     Payment Methods Distribution
                   </div>
                   <div className="text-sm text-gray-500">
-                    {revenueSummary?.summary?.total_invoices || 0} transactions
+                    {paidInvoices} paid transactions
                   </div>
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
-                  {[
-                    { name: 'Cash', amount: revenueSummary?.payment_breakdown?.cash || 0, color: 'bg-green-500', icon: <IndianRupee className="w-4 h-4" /> },
-                    { name: 'Card', amount: revenueSummary?.payment_breakdown?.card || 0, color: 'bg-blue-500', icon: <CreditCard className="w-4 h-4" /> },
-                    { name: 'UPI', amount: revenueSummary?.payment_breakdown?.upi || 0, color: 'bg-purple-500', icon: <Smartphone className="w-4 h-4" /> },
-                    { name: 'Other', amount: revenueSummary?.payment_breakdown?.other || 0, color: 'bg-gray-500', icon: <Wallet className="w-4 h-4" /> }
-                  ].map((method) => {
-                    const total = revenueSummary?.payment_breakdown ? 
-                      Object.values(revenueSummary.payment_breakdown).reduce((a, b) => a + b, 0) : 1;
-                    const percentage = total > 0 ? (method.amount / total * 100).toFixed(1) : 0;
+                {paidInvoices > 0 ? (
+                  <div className="space-y-4">
+                    {[
+                      { name: 'Cash', amount: revenueSummary?.payment_breakdown?.cash || 0, color: 'bg-green-500', icon: <IndianRupee className="w-4 h-4" /> },
+                      { name: 'Card', amount: revenueSummary?.payment_breakdown?.card || 0, color: 'bg-blue-500', icon: <CreditCard className="w-4 h-4" /> },
+                      { name: 'UPI', amount: revenueSummary?.payment_breakdown?.upi || 0, color: 'bg-purple-500', icon: <Smartphone className="w-4 h-4" /> },
+                      { name: 'Other', amount: revenueSummary?.payment_breakdown?.other || 0, color: 'bg-gray-500', icon: <Wallet className="w-4 h-4" /> }
+                    ].map((method) => {
+                      const total = revenueSummary?.payment_breakdown ? 
+                        Object.values(revenueSummary.payment_breakdown).reduce((a, b) => a + b, 0) : 1;
+                      const percentage = total > 0 ? (method.amount / total * 100).toFixed(1) : 0;
                     
                     return (
                       <div key={method.name} className="space-y-2">
@@ -1151,6 +1450,13 @@ const BillingDashboardEnhanced: React.FC = () => {
                     );
                   })}
                 </div>
+                ) : (
+                  <div className="text-center py-8">
+                    <PieChart className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+                    <p className="text-gray-500">No payment data available</p>
+                    <p className="text-sm text-gray-400">Payment methods will appear here once invoices are paid</p>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -1175,33 +1481,45 @@ const BillingDashboardEnhanced: React.FC = () => {
                   <div className="flex items-center justify-center w-12 h-12 bg-blue-100 rounded-full mx-auto mb-2">
                     <TrendingUp className="w-6 h-6 text-blue-600" />
                   </div>
-                  <div className="text-2xl font-bold text-blue-600">+24.5%</div>
+                  <div className="text-2xl font-bold text-blue-600">
+                    {growthRate >= 0 ? '+' : ''}{growthRate.toFixed(1)}%
+                  </div>
                   <div className="text-sm text-gray-600">Revenue Growth</div>
-                  <div className="text-xs text-green-600 mt-1">↑ vs last month</div>
+                  <div className={`text-xs mt-1 ${growthRate >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                    {growthRate >= 0 ? '↑' : '↓'} vs last month
+                  </div>
                 </div>
                 <div className="text-center">
                   <div className="flex items-center justify-center w-12 h-12 bg-green-100 rounded-full mx-auto mb-2">
                     <Users className="w-6 h-6 text-green-600" />
                   </div>
-                  <div className="text-2xl font-bold text-green-600">89.2%</div>
+                  <div className="text-2xl font-bold text-green-600">
+                    {totalInvoices > 0 ? ((paidInvoices / totalInvoices) * 100).toFixed(1) : 0}%
+                  </div>
                   <div className="text-sm text-gray-600">Payment Rate</div>
-                  <div className="text-xs text-green-600 mt-1">↑ 5.3% improvement</div>
+                  <div className="text-xs text-gray-500 mt-1">
+                    {paidInvoices} of {totalInvoices} invoices paid
+                  </div>
                 </div>
                 <div className="text-center">
                   <div className="flex items-center justify-center w-12 h-12 bg-orange-100 rounded-full mx-auto mb-2">
-                    <Clock className="w-6 h-6 text-orange-600" />
+                    <FileText className="w-6 h-6 text-orange-600" />
                   </div>
-                  <div className="text-2xl font-bold text-orange-600">2.3 days</div>
-                  <div className="text-sm text-gray-600">Avg Payment Time</div>
-                  <div className="text-xs text-green-600 mt-1">↓ 0.5 day faster</div>
+                  <div className="text-2xl font-bold text-orange-600">{pendingInvoices}</div>
+                  <div className="text-sm text-gray-600">Pending Payments</div>
+                  <div className="text-xs text-gray-500 mt-1">
+                    {pendingInvoices > 0 ? 'Need attention' : 'All caught up'}
+                  </div>
                 </div>
                 <div className="text-center">
                   <div className="flex items-center justify-center w-12 h-12 bg-purple-100 rounded-full mx-auto mb-2">
-                    <Star className="w-6 h-6 text-purple-600" />
+                    <Target className="w-6 h-6 text-purple-600" />
                   </div>
-                  <div className="text-2xl font-bold text-purple-600">4.8</div>
-                  <div className="text-sm text-gray-600">Customer Rating</div>
-                  <div className="text-xs text-green-600 mt-1">↑ 0.3 points</div>
+                  <div className="text-2xl font-bold text-purple-600">₹{displayAvgOrderValue.toFixed(0)}</div>
+                  <div className="text-sm text-gray-600">Avg Order Value</div>
+                  <div className="text-xs text-gray-500 mt-1">
+                    Per paid transaction
+                  </div>
                 </div>
               </div>
             </CardContent>
@@ -1212,17 +1530,56 @@ const BillingDashboardEnhanced: React.FC = () => {
         <TabsContent value="payments" className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center">
-                <CreditCard className="w-5 h-5 mr-2" />
-                Recent Payments
+              <CardTitle className="flex items-center justify-between">
+                <div className="flex items-center">
+                  <CreditCard className="w-5 h-5 mr-2" />
+                  Recent Payments
+                </div>
+                <div className="text-sm text-gray-500">
+                  {allPayments.length} transactions
+                </div>
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-center py-8 text-gray-500">
-                <CreditCard className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-                <p>Payment history will be displayed here</p>
-                <p className="text-sm">Payment tracking implementation needed</p>
-              </div>
+              {allPayments.length > 0 ? (
+                <div className="space-y-4">
+                  {allPayments.map((payment) => (
+                    <div key={payment.id} className="flex items-center justify-between p-4 border rounded-lg">
+                      <div className="flex items-center space-x-4">
+                        <div className="flex items-center justify-center w-10 h-10 bg-blue-100 rounded-full">
+                          <CreditCard className="w-5 h-5 text-blue-600" />
+                        </div>
+                        <div>
+                          <div className="font-medium">{payment.payment_reference}</div>
+                          <div className="text-sm text-gray-500">
+                            {payment.payment_method} • {formatDateOnly(payment.created_at)}
+                          </div>
+                          {payment.transaction_id && (
+                            <div className="text-xs text-gray-400">Transaction: {payment.transaction_id}</div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-medium">₹{payment.amount}</div>
+                        <div className="text-sm">
+                          <Badge 
+                            variant={payment.status === 'completed' ? 'default' : 
+                                   payment.status === 'pending' ? 'secondary' : 'destructive'}
+                          >
+                            {payment.status}
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-gray-500">
+                  <CreditCard className="w-12 h-12 mx-auto mb-4 text-gray-300" />
+                  <p>No payments found</p>
+                  <p className="text-sm">Payments will appear here once transactions are processed</p>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -1280,7 +1637,23 @@ const BillingDashboardEnhanced: React.FC = () => {
                     </div>
                   </div>
                   <div className="flex justify-end">
-                    <Button>Save Settings</Button>
+                    <Button 
+                      onClick={saveSettings} 
+                      disabled={savingSettings}
+                      className="min-w-[120px]"
+                    >
+                      {savingSettings ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                          Saving...
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-4 h-4 mr-2" />
+                          Save Settings
+                        </>
+                      )}
+                    </Button>
                   </div>
                 </div>
               )}
@@ -1314,7 +1687,7 @@ const BillingDashboardEnhanced: React.FC = () => {
                 </div>
                 <div>
                   <Label>Created Date</Label>
-                  <div className="font-medium">{new Date(selectedInvoice.created_at).toLocaleDateString()}</div>
+                  <div className="font-medium">{formatInvoiceDate(selectedInvoice.invoice_date)}</div>
                 </div>
               </div>
               
@@ -1370,31 +1743,56 @@ const BillingDashboardEnhanced: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-        <DialogContent className="max-w-md">
+      {/* Payment Method Selection Dialog */}
+      <Dialog open={showPaymentMethodDialog} onOpenChange={setShowPaymentMethodDialog}>
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle>Confirm Delete</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete this invoice? This action cannot be undone.
-            </DialogDescription>
+            <DialogTitle>Select Payment Method</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            {selectedInvoice && (
-              <div className="bg-gray-50 p-3 rounded">
-                <div className="font-medium">{selectedInvoice.invoice_number}</div>
-                <div className="text-sm text-gray-600">₹{selectedInvoice.total_amount?.toFixed(2) || '0.00'}</div>
-              </div>
-            )}
-            <div className="flex justify-end space-x-2">
-              <Button variant="outline" onClick={() => setShowDeleteDialog(false)}>
+            <div>
+              <Label htmlFor="payment_method">Payment Method</Label>
+              <Select value={selectedPaymentMethod} onValueChange={setSelectedPaymentMethod}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select payment method" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="cash">
+                    <div className="flex items-center gap-2">
+                      <DollarSign className="w-4 h-4" />
+                      Cash
+                    </div>
+                  </SelectItem>
+                  <SelectItem value="card">
+                    <div className="flex items-center gap-2">
+                      <CreditCard className="w-4 h-4" />
+                      Card
+                    </div>
+                  </SelectItem>
+                  <SelectItem value="upi">
+                    <div className="flex items-center gap-2">
+                      <Smartphone className="w-4 h-4" />
+                      UPI
+                    </div>
+                  </SelectItem>
+                  <SelectItem value="other">
+                    <div className="flex items-center gap-2">
+                      <Wallet className="w-4 h-4" />
+                      Other
+                    </div>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setShowPaymentMethodDialog(false)}>
                 Cancel
               </Button>
               <Button 
-                variant="destructive" 
-                onClick={() => selectedInvoice && deleteInvoice(selectedInvoice.id)}
+                onClick={() => selectedInvoiceId && markInvoiceAsPaid(selectedInvoiceId, selectedPaymentMethod)}
+                className="bg-green-600 hover:bg-green-700"
               >
-                Delete
+                Mark as Paid
               </Button>
             </div>
           </div>

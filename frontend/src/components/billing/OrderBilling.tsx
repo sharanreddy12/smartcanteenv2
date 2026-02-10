@@ -3,7 +3,8 @@ import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { useAuth } from '@/contexts/AuthContext';
 import { 
   IndianRupee, 
   CreditCard, 
@@ -31,6 +32,7 @@ export default function OrderBilling({
   onPaymentComplete, 
   onClose 
 }: OrderBillingProps) {
+  const { user } = useAuth();
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentStep, setPaymentStep] = useState<'select' | 'processing' | 'complete'>('select');
@@ -76,26 +78,38 @@ export default function OrderBilling({
     setPaymentStep('processing');
 
     try {
-      // Create invoice for this order
       const token = localStorage.getItem('canteen_token');
       if (!token) {
         toast.error('Authentication required');
+        setIsProcessing(false);
+        setPaymentStep('select');
         return;
       }
 
+      const customerId = order?.customer_id ?? order?.userId ?? user?.id;
+      if (!customerId) {
+        toast.error('Customer not found. Please login again.');
+        setIsProcessing(false);
+        setPaymentStep('select');
+        return;
+      }
+
+      const parsedOrderId = order?.id ? parseInt(String(order.id), 10) : undefined;
+      const orderId = Number.isFinite(parsedOrderId) ? parsedOrderId : undefined;
+
       const invoiceData = {
-        customer_id: order.customer_id || 1,
-        order_id: order.id,
-        customer_name: order.customer_name || 'Customer',
-        customer_email: order.customer_email || '',
-        customer_phone: order.customer_phone || '',
+        customer_id: customerId,
+        order_id: orderId,
+        customer_name: order?.customer_name || user?.fullname || 'Customer',
+        customer_email: order?.customer_email || user?.email || '',
+        customer_phone: order?.customer_phone || '',
         items: cartItems.map(item => ({
           name: item.menuItem.name,
           price: item.menuItem.price,
           quantity: item.quantity,
           description: item.menuItem.description
         })),
-        notes: `Order #${order.id} - ${cartItems.length} items`,
+        notes: order.id ? `Order ORD-${String(order.id).padStart(6, '0')} - ${cartItems.length} items` : `New order - ${cartItems.length} items`,
         payment_method: method,
         subtotal: totalAmount,
         tax_amount: taxAmount,
@@ -127,11 +141,13 @@ export default function OrderBilling({
           onClose();
         }, 3000);
       } else {
-        throw new Error('Failed to create invoice');
+        const errorPayload = await response.json().catch(() => null);
+        const message = (errorPayload && (errorPayload.detail || errorPayload.message)) || 'Failed to create invoice';
+        throw new Error(message);
       }
     } catch (error) {
       console.error('Payment error:', error);
-      toast.error('Payment failed. Please try again.');
+      toast.error(error instanceof Error ? error.message : 'Payment failed. Please try again.');
       setIsProcessing(false);
       setPaymentStep('select');
     }
@@ -145,6 +161,9 @@ export default function OrderBilling({
             <Receipt className="w-5 h-5" />
             Order Billing & Payment
           </DialogTitle>
+          <DialogDescription>
+            Review your order summary and choose a payment method to generate an invoice.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6">
@@ -157,7 +176,9 @@ export default function OrderBilling({
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-gray-600">Order ID:</span>
-                  <Badge variant="outline">#{order.id}</Badge>
+                  <Badge variant="outline">
+                    {order.id ? `ORD-${String(order.id).padStart(6, '0')}` : "Generating..."}
+                  </Badge>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-gray-600">Items:</span>

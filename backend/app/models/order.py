@@ -17,6 +17,7 @@ class Order(Base):
     started_preparation_at = Column(DateTime, nullable=True)
     ready_at = Column(DateTime, nullable=True)
     completed_at = Column(DateTime, nullable=True)
+    invoice_id = Column(String, nullable=True)  # Add invoice_id field
 
     items = relationship(
         "OrderItem",

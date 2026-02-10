@@ -11,6 +11,7 @@ router = APIRouter(prefix="/api/menu", tags=["Menu"])
 def fetch_menu(db: Session = Depends(get_db)):
     """
     Public endpoint.
-    Returns all available food items.
+    Returns all available food items with category labels.
     """
-    return get_menu(db)
+    menu_items = get_menu(db)
+    return [MenuResponse.from_db_item(item) for item in menu_items]

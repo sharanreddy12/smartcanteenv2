@@ -18,6 +18,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useOrders } from '@/contexts/OrderContext';
+import { formatISTTime } from '@/utils/istTime';
 
 interface KitchenAnalyticsData {
   today_stats: {
@@ -365,7 +366,7 @@ export function KitchenAnalytics() {
                 </div>
                 <div className="text-right">
                   <div className="text-sm text-muted-foreground">Last Updated</div>
-                  <div className="text-lg font-semibold">{currentTime.toLocaleTimeString()}</div>
+                  <div className="text-lg font-semibold">{formatISTTime(currentTime)}</div>
                 </div>
               </div>
             </CardContent>

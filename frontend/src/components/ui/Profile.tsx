@@ -13,7 +13,8 @@ import {
   X,
   Clock,
   Package,
-  UtensilsCrossed
+  UtensilsCrossed,
+  Heart
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
@@ -141,18 +142,33 @@ export function ProfileDropdown({ onClose }: ProfileDropdownProps) {
             </Button>
 
             {user?.role === 'USER' && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  navigate('/orders');
-                  onClose();
-                }}
-                className="w-full justify-start"
-              >
-                <Package className="h-4 w-4 mr-2" />
-                My Orders
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    navigate('/orders');
+                    onClose();
+                  }}
+                  className="w-full justify-start"
+                >
+                  <Package className="h-4 w-4 mr-2" />
+                  My Orders
+                </Button>
+                
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    navigate('/favorites');
+                    onClose();
+                  }}
+                  className="w-full justify-start"
+                >
+                  <Heart className="h-4 w-4 mr-2" />
+                  Favorites
+                </Button>
+              </>
             )}
           </div>
 

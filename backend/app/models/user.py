@@ -1,5 +1,4 @@
 from sqlalchemy import Column, Integer, String, Boolean, DateTime
-from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.database.base import Base
 
@@ -14,15 +13,15 @@ class User(Base):
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     
-    # Relationships
-    behavior_patterns = relationship(
-        "CustomerBehaviorPattern",
-        back_populates="user"
-    )
-    churn_predictions = relationship(
-        "ChurnPrediction",
-        back_populates="user"
-    )
+    # Relationships temporarily commented out to avoid circular imports
+    # behavior_patterns = relationship(
+    #     "CustomerBehaviorPattern",
+    #     back_populates="user"
+    # )
+    # churn_predictions = relationship(
+    #     "ChurnPrediction",
+    #     back_populates="user"
+    # )
     # invoices = relationship(
     #     "Invoice",
     #     back_populates="customer"

@@ -11,14 +11,22 @@ class WaitTimeModel:
 
     def _load_model(self):
         if MODEL_PATH.exists():
-            self.model = joblib.load(MODEL_PATH)
+            try:
+                self.model = joblib.load(MODEL_PATH)
+            except Exception as e:
+                print(f"Warning: Could not load model: {e}")
+                self.model = None
         else:
             self.model = None
 
     def predict(self, features: list[int]) -> int | None:
         if self.model is None:
             return None
-        return int(round(self.model.predict([features])[0]))
+        try:
+            return int(round(self.model.predict([features])[0]))
+        except Exception as e:
+            print(f"Warning: Prediction failed: {e}")
+            return None
 
 
 # singleton instance

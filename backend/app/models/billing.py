@@ -30,6 +30,7 @@ class Invoice(Base):
     
     # Status and Dates
     status = Column(String(20), nullable=False, default="pending")  # pending, paid, overdue, cancelled
+    invoice_date = Column(DateTime, nullable=False, default=datetime.utcnow)  # Business date in IST
     due_date = Column(DateTime, nullable=True)
     paid_date = Column(DateTime, nullable=True)
     

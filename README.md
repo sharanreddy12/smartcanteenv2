@@ -269,7 +269,6 @@ frontend/
                         ┌─────────────────┐
                         │   Deployment    │
                         │                 │
-                        │ Docker          │
                         │ Vercel          │
                         │ Nginx           │
                         │ CI/CD           │
@@ -311,7 +310,6 @@ frontend/
 - Framer Motion
 
 ### **DevOps**
-- Docker & Docker Compose
 - Alembic (Database migrations)
 - Vercel (Frontend deployment ready)
 
@@ -320,7 +318,7 @@ frontend/
 ### **Prerequisites**
 - Python 3.11+
 - Node.js 18+
-- Docker (optional, for containerized deployment)
+- Node.js 18+
 
 ### **Backend Setup**
 
@@ -391,34 +389,6 @@ The application will be available at:
 - Backend API: http://localhost:8000
 - API Docs: http://localhost:8000/docs
 
-## 🐳 Docker Deployment
-
-### **Using Docker Compose (Recommended)**
-
-1. **Build and run all services**
-```bash
-docker-compose up --build
-```
-
-2. **Access the application**
-- Frontend: http://localhost:8080
-- Backend: http://localhost:8000
-
-### **Individual Docker Builds**
-
-**Backend:**
-```bash
-cd backend
-docker build -t smartcanteen-backend .
-docker run -p 8000:8000 smartcanteen-backend
-```
-
-**Frontend:**
-```bash
-cd frontend
-docker build -t smartcanteen-frontend .
-docker run -p 8080:80 smartcanteen-frontend
-```
 
 ## 📱 Usage
 
@@ -574,14 +544,8 @@ Centralized Indian Standard Time handling:
 
 ### **Production Deployment**
 
-**Backend (Docker):**
-```bash
-docker build -t smartcanteen-backend .
-docker run -d -p 8000:8000 \
-  -e DATABASE_URL=postgresql://... \
-  -e JWT_SECRET_KEY=your-production-secret \
-  smartcanteen-backend
-```
+**Backend:**
+Run the FastAPI application using a production-grade ASGI server like Gunicorn with Uvicorn workers.
 
 **Frontend (Vercel):**
 1. Connect your GitHub repository to Vercel
@@ -630,7 +594,6 @@ For support and questions:
 - Comprehensive analytics
 - Role-based access control
 - IST time management
-- Docker deployment ready
 
 ---
 

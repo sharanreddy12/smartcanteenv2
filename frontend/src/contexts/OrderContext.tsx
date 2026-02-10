@@ -25,6 +25,8 @@ export interface MenuItem {
   category: string;
   image: string;
   available: boolean;
+  isVegetarian?: boolean; // Optional field for vegetarian filter
+  rating?: number; // Optional rating field (0-5 stars)
 }
 
 export type OrderStatus = 'pending' | 'preparing' | 'ready' | 'completed';
@@ -61,6 +63,7 @@ interface OrderContextType {
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   deleteOrder: (orderId: string) => Promise<void>;
   getCartTotal: () => { price: number; calories: number; time: number };
+  getCartItemQuantity: (itemId: string) => number;
   fetchOrders: () => Promise<void>;
   fetchAllOrders: () => Promise<void>;
 }
@@ -113,25 +116,92 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     }), { price: 0, calories: 0, time: 0 });
   };
 
-  const placeOrder = (userId: number, userName: string) => {
+  const getCartItemQuantity = (itemId: string) => {
+    const cartItem = cart.find(item => item.menuItem.id === itemId);
+    return cartItem ? cartItem.quantity : 0;
+  };
+
+  const placeOrder = async (userId: number, userName: string) => {
     const totals = getCartTotal();
     const pendingOrders = orders.filter(o => o.status !== 'completed').length;
 
-    const newOrder: Order = {
-      id: Date.now().toString(),
-      userId,
-      userName,
-      items: [...cart],
-      totalPrice: totals.price,
-      totalCalories: totals.calories,
-      estimatedTime: totals.time + (pendingOrders * 2), // Add queue time
-      status: 'pending',
-      queuePosition: pendingOrders + 1,
-      createdAt: new Date()
-    };
+    try {
+      const token = localStorage.getItem('canteen_token');
+      if (!token) {
+        throw new Error('No authentication token found');
+      }
 
-    setOrders(prev => [newOrder, ...prev]);
-    clearCart();
+      // Prepare order data for backend
+      const orderData = {
+        items: cart.map(item => ({
+          menu_item_id: parseInt(item.menuItem.id),
+          quantity: item.quantity
+        })),
+        available_time: 15 // Available in 15 minutes (can be adjusted based on requirements)
+      };
+
+      // Send order to backend
+      const response = await fetch(`${API_URL}/api/orders/`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(orderData)
+      });
+
+      if (response.ok) {
+        const backendOrder = await response.json();
+        console.log('Order placed successfully on backend:', backendOrder);
+        
+        // Transform backend response to frontend format
+        const newOrder: Order = {
+          id: backendOrder.id.toString(),
+          userId,
+          userName,
+          items: [...cart],
+          totalPrice: totals.price,
+          totalCalories: totals.calories,
+          estimatedTime: backendOrder.predicted_wait_time || totals.time + (pendingOrders * 2),
+          status: 'pending',
+          queuePosition: backendOrder.queue_position || pendingOrders + 1,
+          createdAt: new Date(backendOrder.created_at + 'Z'), // Ensure UTC timezone
+        };
+
+        // Add to local state
+        setOrders(prev => [newOrder, ...prev]);
+        clearCart();
+        
+        return newOrder;
+      } else {
+        const errorData = await response.json();
+        console.error('Failed to place order on backend:', errorData);
+        throw new Error(errorData.detail || 'Failed to place order');
+      }
+    } catch (error) {
+      console.error('Error placing order:', error);
+      
+      // Fallback to local order creation if backend fails
+      const newOrder: Order = {
+        id: Date.now().toString(),
+        userId,
+        userName,
+        items: [...cart],
+        totalPrice: totals.price,
+        totalCalories: totals.calories,
+        estimatedTime: totals.time + (pendingOrders * 2),
+        status: 'pending',
+        queuePosition: pendingOrders + 1,
+        createdAt: new Date()
+      };
+
+      setOrders(prev => [newOrder, ...prev]);
+      clearCart();
+      
+      // Show warning but still create order locally
+      console.warn('Order created locally due to backend error:', error);
+      return newOrder;
+    }
   };
 
   const updateOrderStatus = async (orderId: string, status: OrderStatus) => {
@@ -158,12 +228,23 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         // Update local state with the response data - DON'T call fetchOrders here
         setOrders(prev => prev.map(order => {
           if (order.id === orderId) {
-            return { 
+            const updatedOrder = { 
               ...order, 
               status,
               estimatedTime: result.predicted_wait_time || order.estimatedTime,
               queuePosition: result.queue_position || order.queuePosition
             };
+            
+            // Set timestamps based on status
+            if (status === 'preparing' && !order.startedPreparationAt) {
+              updatedOrder.startedPreparationAt = new Date();
+            } else if (status === 'ready' && !order.readyAt) {
+              updatedOrder.readyAt = new Date();
+            } else if (status === 'completed' && !order.completedAt) {
+              updatedOrder.completedAt = new Date();
+            }
+            
+            return updatedOrder;
           }
           return order;
         }));
@@ -267,8 +348,9 @@ export function OrderProvider({ children }: { children: ReactNode }) {
               prepTime: item.menu_item?.base_prep_time || 10,
               calories: item.menu_item?.calories || 0,
               category: item.menu_item?.category || 'Main Course',
-              image: item.menu_item?.image_url || 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400&h=300&fit=crop',
-              available: item.menu_item?.is_available ?? true
+              image: item.menu_item?.image_url ? `http://localhost:8000${item.menu_item.image_url}` : '/api/placeholder/300/200',
+              available: item.menu_item?.is_available ?? true,
+              rating: item.menu_item?.rating || 0
             },
             quantity: item.quantity
           })),
@@ -279,10 +361,10 @@ export function OrderProvider({ children }: { children: ReactNode }) {
           estimatedTime: apiOrder.predicted_wait_time || 15, // Dynamic time from backend
           status: (apiOrder.status?.toLowerCase() as OrderStatus) || 'pending',
           queuePosition: apiOrder.queue_position || 1,
-          createdAt: apiOrder.created_at ? new Date(apiOrder.created_at) : new Date(),
-          startedPreparationAt: apiOrder.started_preparation_at ? new Date(apiOrder.started_preparation_at) : undefined,
-          readyAt: apiOrder.ready_at ? new Date(apiOrder.ready_at) : undefined,
-          completedAt: apiOrder.completed_at ? new Date(apiOrder.completed_at) : undefined
+          createdAt: apiOrder.created_at ? new Date(apiOrder.created_at + 'Z') : new Date(), // Add 'Z' to ensure UTC parsing
+          startedPreparationAt: apiOrder.started_preparation_at ? new Date(apiOrder.started_preparation_at + 'Z') : undefined,
+          readyAt: apiOrder.ready_at ? new Date(apiOrder.ready_at + 'Z') : undefined,
+          completedAt: apiOrder.completed_at ? new Date(apiOrder.completed_at + 'Z') : undefined
         }));
 
         setOrders(transformedOrders);
@@ -308,8 +390,15 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   // Separate function for kitchen to fetch all orders
   const fetchAllOrders = async () => {
     try {
+      console.log('🍳 fetchAllOrders called...');
       const token = localStorage.getItem('canteen_token');
-      if (!token) return;
+      if (!token) {
+        console.error('❌ No token found in localStorage');
+        return;
+      }
+      
+      console.log('🔑 Token found:', token ? 'YES' : 'NO');
+      console.log('🌐 Making API call to:', `${API_URL}/api/kitchen/orders`);
 
       const response = await fetch(`${API_URL}/api/kitchen/orders`, {
         headers: {
@@ -317,8 +406,13 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         }
       });
 
+      console.log('📡 API Response status:', response.status);
+      console.log('📡 API Response ok:', response.ok);
+
       if (response.ok) {
         const apiOrders = await response.json();
+        console.log('📦 Raw API orders:', apiOrders);
+        console.log('📦 Orders count:', apiOrders.length);
         
         // Transform API orders to frontend format
         const transformedOrders: Order[] = apiOrders.map((apiOrder: any) => ({
@@ -334,8 +428,9 @@ export function OrderProvider({ children }: { children: ReactNode }) {
               prepTime: item.menu_item?.base_prep_time || 10,
               calories: item.menu_item?.calories || 0,
               category: item.menu_item?.category || 'Main Course',
-              image: item.menu_item?.image_url || 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400&h=300&fit=crop',
-              available: item.menu_item?.is_available ?? true
+              image: item.menu_item?.image_url ? `http://localhost:8000${item.menu_item.image_url}` : '/api/placeholder/300/200',
+              available: item.menu_item?.is_available ?? true,
+              rating: item.menu_item?.rating || 0
             },
             quantity: item.quantity
           })),
@@ -346,16 +441,22 @@ export function OrderProvider({ children }: { children: ReactNode }) {
           estimatedTime: apiOrder.predicted_wait_time || 15,
           status: (apiOrder.status?.toLowerCase() as OrderStatus) || 'pending',
           queuePosition: apiOrder.queue_position || 1,
-          createdAt: apiOrder.created_at ? new Date(apiOrder.created_at) : new Date(),
-          startedPreparationAt: apiOrder.started_preparation_at ? new Date(apiOrder.started_preparation_at) : undefined,
-          readyAt: apiOrder.ready_at ? new Date(apiOrder.ready_at) : undefined,
-          completedAt: apiOrder.completed_at ? new Date(apiOrder.completed_at) : undefined
+          createdAt: apiOrder.created_at ? new Date(apiOrder.created_at + 'Z') : new Date(), // Add 'Z' to ensure UTC parsing
+          startedPreparationAt: apiOrder.started_preparation_at ? new Date(apiOrder.started_preparation_at + 'Z') : undefined,
+          readyAt: apiOrder.ready_at ? new Date(apiOrder.ready_at + 'Z') : undefined,
+          completedAt: apiOrder.completed_at ? new Date(apiOrder.completed_at + 'Z') : undefined
         }));
 
+        console.log('🔄 Transformed orders:', transformedOrders);
+        console.log('🔄 Transformed orders count:', transformedOrders.length);
         setOrders(transformedOrders);
+      } else {
+        console.error('❌ API call failed:', response.status, response.statusText);
+        const errorText = await response.text();
+        console.error('❌ Error response:', errorText);
       }
     } catch (error) {
-      console.error('Failed to fetch all orders:', error);
+      console.error('❌ Failed to fetch all orders:', error);
     }
   };
 
@@ -396,8 +497,9 @@ export function OrderProvider({ children }: { children: ReactNode }) {
                     prepTime: item.menu_item?.base_prep_time || 10,
                     calories: item.menu_item?.calories || 0,
                     category: item.menu_item?.category || 'Main Course',
-                    image: item.menu_item?.image_url || 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400&h=300&fit=crop',
-                    available: item.menu_item?.is_available ?? true
+                    image: item.menu_item?.image_url ? `http://localhost:8000${item.menu_item.image_url}` : '/api/placeholder/300/200',
+                    available: item.menu_item?.is_available ?? true,
+                    rating: item.menu_item?.rating || 0
                   },
                   quantity: item.quantity
                 })),
@@ -408,10 +510,10 @@ export function OrderProvider({ children }: { children: ReactNode }) {
                 estimatedTime: apiOrder.predicted_wait_time || 15,
                 status: (apiOrder.status?.toLowerCase() as OrderStatus) || 'pending',
                 queuePosition: apiOrder.queue_position || 1,
-                createdAt: apiOrder.created_at ? new Date(apiOrder.created_at) : new Date(),
-                startedPreparationAt: apiOrder.started_preparation_at ? new Date(apiOrder.started_preparation_at) : undefined,
-                readyAt: apiOrder.ready_at ? new Date(apiOrder.ready_at) : undefined,
-                completedAt: apiOrder.completed_at ? new Date(apiOrder.completed_at) : undefined
+                createdAt: apiOrder.created_at ? new Date(apiOrder.created_at + 'Z') : new Date(), // Add 'Z' to ensure UTC parsing
+                startedPreparationAt: apiOrder.started_preparation_at ? new Date(apiOrder.started_preparation_at + 'Z') : undefined,
+                readyAt: apiOrder.ready_at ? new Date(apiOrder.ready_at + 'Z') : undefined,
+                completedAt: apiOrder.completed_at ? new Date(apiOrder.completed_at + 'Z') : undefined
               }));
 
               setOrders(transformedOrders);
@@ -437,6 +539,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       updateQuantity,
       clearCart,
       getCartTotal,
+      getCartItemQuantity,
       placeOrder,
       updateOrderStatus,
       deleteOrder,

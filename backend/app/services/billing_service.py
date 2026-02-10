@@ -36,10 +36,10 @@ class BillingService:
         """Generate unique invoice number"""
         settings = BillingService.get_billing_settings(db)
         
-        # Get last invoice number
+        # Get last invoice number ordered by invoice number (not created_at)
         last_invoice = db.query(Invoice).filter(
             Invoice.invoice_number.like(f"{settings.invoice_prefix}%")
-        ).order_by(desc(Invoice.created_at)).first()
+        ).order_by(desc(Invoice.invoice_number)).first()
         
         if last_invoice:
             # Extract numeric part and increment
@@ -81,7 +81,11 @@ class BillingService:
             invoice_number = BillingService.generate_invoice_number(db)
             
             # Set due date (30 days from now)
-            due_date = datetime.utcnow() + timedelta(days=30)
+            due_date = datetime.now() + timedelta(days=30)
+            
+            # Calculate IST business date (UTC + 5:30)
+            ist_offset = timedelta(hours=5, minutes=30)
+            ist_now = datetime.now() + ist_offset
             
             # Create invoice
             invoice = Invoice(
@@ -93,6 +97,7 @@ class BillingService:
                 discount_amount=0.0,
                 total_amount=total_amount,
                 status="pending",
+                invoice_date=ist_now,  # Business date in IST
                 due_date=due_date,
                 notes=notes
             )
@@ -122,29 +127,45 @@ class BillingService:
         db: Session,
         customer_id: int,  # Changed to int
         status: Optional[str] = None,
-        limit: int = 50
+        limit: int = 50,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None
     ) -> List[Invoice]:
-        """Get all invoices for a customer"""
+        """Get all invoices for a customer using canonical invoice_date filtering"""
         query = db.query(Invoice).filter(Invoice.customer_id == customer_id)
         
         if status:
             query = query.filter(Invoice.status == status)
         
-        return query.order_by(desc(Invoice.created_at)).limit(limit).all()
+        if start_date:
+            query = query.filter(Invoice.invoice_date >= start_date)
+        
+        if end_date:
+            query = query.filter(Invoice.invoice_date < end_date)
+        
+        return query.order_by(desc(Invoice.invoice_date)).limit(limit).all()
     
     @staticmethod
     def get_all_invoices(
         db: Session,
         status: Optional[str] = None,
-        limit: int = 100
+        limit: int = 100,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None
     ) -> List[Invoice]:
-        """Get all invoices with optional status filter"""
+        """Get all invoices with optional status filter using canonical invoice_date filtering"""
         query = db.query(Invoice)
         
         if status:
             query = query.filter(Invoice.status == status)
         
-        return query.order_by(desc(Invoice.created_at)).limit(limit).all()
+        if start_date:
+            query = query.filter(Invoice.invoice_date >= start_date)
+        
+        if end_date:
+            query = query.filter(Invoice.invoice_date < end_date)
+        
+        return query.order_by(desc(Invoice.invoice_date)).limit(limit).all()
     
     @staticmethod
     def update_invoice_status(
@@ -163,7 +184,7 @@ class BillingService:
             invoice.payment_method = payment_method
         
         if status == "paid":
-            invoice.paid_date = datetime.utcnow()
+            invoice.paid_date = datetime.now()
         
         db.commit()
         db.refresh(invoice)
@@ -217,7 +238,7 @@ class BillingService:
             payment.gateway_response = gateway_response
         
         if status == "completed":
-            payment.completed_at = datetime.utcnow()
+            payment.completed_at = datetime.now()
             
             # Update invoice status if fully paid
             invoice = payment.invoice
@@ -227,6 +248,28 @@ class BillingService:
         db.commit()
         db.refresh(payment)
         return payment
+    
+    @staticmethod
+    def get_all_payments(
+        db: Session,
+        status: Optional[str] = None,
+        limit: int = 100,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None
+    ) -> List[Payment]:
+        """Get all payments with optional filters"""
+        query = db.query(Payment)
+        
+        if status:
+            query = query.filter(Payment.status == status)
+        
+        if start_date:
+            query = query.filter(Payment.created_at >= start_date)
+        
+        if end_date:
+            query = query.filter(Payment.created_at < end_date)
+        
+        return query.order_by(desc(Payment.created_at)).limit(limit).all()
     
     @staticmethod
     def get_invoice_payments(db: Session, invoice_id: str) -> List[Payment]:
@@ -243,7 +286,11 @@ class BillingService:
         Get revenue summary for date range
         """
         if not start_date:
-            start_date = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+            # Get current IST time by adding 5.5 hours to UTC
+            now = datetime.utcnow()
+            ist_offset = timedelta(hours=5, minutes=30)
+            ist_now = now + ist_offset
+            start_date = ist_now.replace(hour=0, minute=0, second=0, microsecond=0)
         
         if not end_date:
             end_date = start_date + timedelta(days=1)
@@ -270,7 +317,17 @@ class BillingService:
         }
         
         for invoice in invoices:
-            total_revenue += invoice.total_amount
+            # Only count revenue from PAID invoices
+            if invoice.status == "paid":
+                total_revenue += invoice.total_amount
+                # Payment method breakdown only for paid invoices
+                if invoice.payment_method:
+                    method = invoice.payment_method.lower()
+                    if method in payment_breakdown:
+                        payment_breakdown[method] += invoice.total_amount
+                    else:
+                        payment_breakdown["other"] += invoice.total_amount
+            
             if invoice.order_id:
                 total_orders += 1
             
@@ -278,14 +335,29 @@ class BillingService:
                 paid_invoices += 1
             else:
                 pending_invoices += 1
+        
+        # Calculate growth rate (compare with previous period)
+        growth_rate = 0.0
+        
+        if start_date and end_date:
+            # Calculate previous period (same duration)
+            duration = end_date - start_date
+            prev_start = start_date - duration
+            prev_end = start_date
             
-            # Payment method breakdown
-            if invoice.payment_method:
-                method = invoice.payment_method.lower()
-                if method in payment_breakdown:
-                    payment_breakdown[method] += invoice.total_amount
-                else:
-                    payment_breakdown["other"] += invoice.total_amount
+            # Get previous period revenue
+            prev_invoices = db.query(Invoice).filter(
+                and_(
+                    Invoice.created_at >= prev_start,
+                    Invoice.created_at < prev_end,
+                    Invoice.status == "paid"
+                )
+            ).all()
+            
+            prev_revenue = sum(inv.total_amount for inv in prev_invoices)
+            
+            if prev_revenue > 0:
+                growth_rate = ((total_revenue - prev_revenue) / prev_revenue) * 100
         
         return {
             "period": {
@@ -297,7 +369,8 @@ class BillingService:
                 "total_orders": total_orders,
                 "total_invoices": len(invoices),
                 "paid_invoices": paid_invoices,
-                "pending_invoices": pending_invoices
+                "pending_invoices": pending_invoices,
+                "growth_rate": growth_rate
             },
             "payment_breakdown": {
                 method: float(amount) for method, amount in payment_breakdown.items()
@@ -309,12 +382,23 @@ class BillingService:
         """Get daily revenue for the last N days"""
         daily_revenue = []
         
+        # Get current IST time by adding 5.5 hours to UTC
+        now = datetime.utcnow()
+        ist_offset = timedelta(hours=5, minutes=30)
+        ist_now = now + ist_offset
+        
         for i in range(days):
-            date = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=i)
-            summary = BillingService.get_revenue_summary(db, date, date + timedelta(days=1))
+            # Calculate IST date
+            ist_date = ist_now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=i)
+            
+            # Convert IST date to UTC for database query
+            utc_start_date = ist_date - ist_offset
+            utc_end_date = ist_date + timedelta(days=1) - ist_offset
+            
+            summary = BillingService.get_revenue_summary(db, utc_start_date, utc_end_date)
             
             daily_revenue.append({
-                "date": date.strftime("%Y-%m-%d"),
+                "date": ist_date.strftime("%Y-%m-%d"),
                 "revenue": summary["summary"]["total_revenue"],
                 "orders": summary["summary"]["total_orders"],
                 "invoices": summary["summary"]["total_invoices"]
@@ -328,7 +412,7 @@ class BillingService:
         return db.query(Invoice).filter(
             and_(
                 Invoice.status == "pending",
-                Invoice.due_date < datetime.utcnow()
+                Invoice.due_date < datetime.now()
             )
         ).all()
     

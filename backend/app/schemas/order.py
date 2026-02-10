@@ -54,6 +54,7 @@ class OrderResponse(BaseModel):
     completed_at: Optional[datetime] = None
     items: List[OrderItemResponse] = []
     user: Optional[UserInfo] = None
+    invoice_id: Optional[str] = None
 
     class Config:
         from_attributes = True

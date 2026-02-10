@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useOrders } from '@/contexts/OrderContext';
+import { getCurrentISTTime } from '@/utils/istTime';
 
 export function KitchenAnalyticsMinimal() {
   const { orders } = useOrders();
@@ -20,8 +21,15 @@ export function KitchenAnalyticsMinimal() {
       );
 
       const completedToday = todayOrders.filter(order => 
-        order.status === 'completed'
+        order.status === 'completed' && order.completedAt
       );
+
+      console.log('Kitchen Analytics Debug:', {
+        totalOrders: orders.length,
+        todayOrders: todayOrders.length,
+        completedToday: completedToday.length,
+        completionRate: todayOrders.length > 0 ? (completedToday.length / todayOrders.length) * 100 : 0
+      });
 
       const pendingCount = orders.filter(o => o.status === 'pending').length;
       const preparingCount = orders.filter(o => o.status === 'preparing').length;
