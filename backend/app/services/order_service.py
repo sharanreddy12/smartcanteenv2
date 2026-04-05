@@ -37,9 +37,8 @@ def get_user_orders_with_items(db: Session, user_id: int):
             if menu_item:
                 item.menu_item = menu_item
         
-        # Update dynamic wait time (temporarily disabled to isolate issue)
-        # order.predicted_wait_time = OrderTimeService.calculate_dynamic_wait_time(order, db)
-        order.predicted_wait_time = order.predicted_wait_time or 15
+        # Calculate dynamic wait time based on order items and queue
+        order.predicted_wait_time = OrderTimeService.calculate_dynamic_wait_time(order, db)
     
     return orders
 
@@ -63,9 +62,8 @@ def get_order_with_items(db: Session, order_id: int, user_id: int):
             if menu_item:
                 item.menu_item = menu_item
         
-        # Update dynamic wait time (temporarily disabled to isolate issue)
-        # order.predicted_wait_time = OrderTimeService.calculate_dynamic_wait_time(order, db)
-        order.predicted_wait_time = order.predicted_wait_time or 15
+        # Calculate dynamic wait time based on order items and queue
+        order.predicted_wait_time = OrderTimeService.calculate_dynamic_wait_time(order, db)
     
     return order
 

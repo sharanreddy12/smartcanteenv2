@@ -2,6 +2,8 @@ from datetime import datetime, timedelta
 from typing import Optional
 from sqlalchemy.orm import Session
 from app.models.order import Order
+from app.models.order_item import OrderItem
+from app.models.menu import MenuItem
 
 
 class OrderTimeService:
@@ -15,6 +17,53 @@ class OrderTimeService:
     QUEUE_TIME_PER_ORDER = 2       # Additional time per order in queue
     READY_HOLD_TIME = 5            # Minutes to keep order in "ready" state
     
+    @staticmethod
+    def get_order_preparation_time(order_id: int, db: Session) -> int:
+        """
+        Calculate preparation time based on actual menu items in the order.
+        
+        Args:
+            order_id: ID of the order
+            db: Database session
+            
+        Returns:
+            int: Preparation time in minutes
+        """
+        try:
+            # Get all order items with their menu details
+            order_items = db.query(OrderItem).filter(OrderItem.order_id == order_id).all()
+            
+            if not order_items:
+                return OrderTimeService.PREPARATION_TIME_MINUTES
+            
+            max_prep_time = 0
+            total_prep_time = 0
+            
+            for item in order_items:
+                menu_item = db.query(MenuItem).filter(MenuItem.id == item.menu_item_id).first()
+                if menu_item and menu_item.base_prep_time:
+                    # Use menu item's specific preparation time
+                    item_prep_time = menu_item.base_prep_time
+                else:
+                    # Fallback to default preparation time
+                    item_prep_time = OrderTimeService.PREPARATION_TIME_MINUTES
+                
+                # For multiple items, we take the maximum (items prepared in parallel)
+                # plus a small overhead for each additional item
+                max_prep_time = max(max_prep_time, item_prep_time)
+                total_prep_time += item_prep_time
+            
+            # If multiple items, add small overhead
+            if len(order_items) > 1:
+                overhead = (len(order_items) - 1) * 2  # 2 minutes per additional item
+                return max_prep_time + overhead
+            else:
+                return max_prep_time
+                
+        except Exception as e:
+            print(f"Error calculating preparation time for order {order_id}: {e}")
+            return OrderTimeService.PREPARATION_TIME_MINUTES
+
     @staticmethod
     def calculate_dynamic_wait_time(order: Order, db: Session) -> int:
         """
@@ -38,16 +87,18 @@ class OrderTimeService:
         
         elif order.status == "preparing":
             # Order is being prepared, use actual preparation time
+            prep_time = OrderTimeService.get_order_preparation_time(order.id, db)
             if order.started_preparation_at:
                 elapsed = (now - order.started_preparation_at).total_seconds() / 60
-                remaining = max(0, OrderTimeService.PREPARATION_TIME_MINUTES - elapsed)
+                remaining = max(0, prep_time - elapsed)
                 return int(remaining) + 1  # Add 1 minute buffer
             else:
-                return OrderTimeService.PREPARATION_TIME_MINUTES
+                return prep_time
         
         elif order.status == "pending":
-            # Order is pending, calculate based on queue
-            base_time = OrderTimeService.PREPARATION_TIME_MINUTES
+            # Order is pending, calculate based on queue and item prep time
+            prep_time = OrderTimeService.get_order_preparation_time(order.id, db)
+            base_time = prep_time
             
             # Add queue time based on position
             if order.queue_position and order.queue_position > 1:
@@ -62,8 +113,8 @@ class OrderTimeService:
             return int(base_time) + 1  # Add 1 minute buffer
         
         else:
-            # Unknown status, return default
-            return OrderTimeService.PREPARATION_TIME_MINUTES
+            # Unknown status, return item-specific preparation time
+            return OrderTimeService.get_order_preparation_time(order.id, db)
     
     @staticmethod
     def update_order_status_with_time(order_id: int, new_status: str, db: Session) -> Optional[Order]:
@@ -217,6 +268,47 @@ class OrderTimeService:
             db.rollback()
             return 0
     
+    @staticmethod
+    def _calculate_progress_percentage(order: Order, current_wait_time: int, db: Session) -> float:
+        """
+        Calculate progress percentage for an order.
+        
+        Args:
+            order: The order object
+            current_wait_time: Current calculated wait time
+            db: Database session
+            
+        Returns:
+            float: Progress percentage (0-100)
+        """
+        try:
+            if order.status == "completed":
+                return 100.0
+            elif order.status == "ready":
+                return 95.0
+            elif order.status == "preparing":
+                prep_time = OrderTimeService.get_order_preparation_time(order.id, db)
+                if order.started_preparation_at and prep_time > 0:
+                    elapsed = (datetime.utcnow() - order.started_preparation_at).total_seconds() / 60
+                    progress = min(90.0, (elapsed / prep_time) * 90)  # Max 90% until ready
+                    return progress
+                else:
+                    return 10.0  # Just started preparing
+            elif order.status == "pending":
+                # For pending orders, calculate based on queue position
+                if order.queue_position and order.queue_position > 1:
+                    # Higher queue position = less progress
+                    queue_progress = max(0, 10 - (order.queue_position - 1) * 2)
+                    return queue_progress
+                else:
+                    return 10.0  # Next in queue
+            else:
+                return 0.0
+                
+        except Exception as e:
+            print(f"Error calculating progress for order {order.id}: {e}")
+            return 0.0
+
     @staticmethod
     def get_order_time_summary(order: Order) -> dict:
         """

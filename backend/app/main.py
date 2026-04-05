@@ -75,8 +75,27 @@ def startup_event():
     db = SessionLocal()
     try:
         seed_admin(db)
+        
+        # Initialize production queue manager
+        from app.services.production_queue_manager import production_queue_manager
+        production_queue_manager.start_background_updates()
+        print("Production queue manager initialized and started")
+        
     finally:
         db.close()
+
+# -----------------------------
+# Shutdown Event
+# -----------------------------
+@app.on_event("shutdown")
+def shutdown_event():
+    try:
+        # Stop production queue manager
+        from app.services.production_queue_manager import production_queue_manager
+        production_queue_manager.stop_background_updates()
+        print("Production queue manager stopped")
+    except Exception as e:
+        print(f"Error stopping production queue manager: {e}")
 
 # -----------------------------
 # API Routers

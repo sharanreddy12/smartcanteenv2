@@ -16,7 +16,7 @@ def login(
     db: Session = Depends(get_db)
 ):
     token = authenticate_user(db, data.email, data.password)
-    return {"access_token": token}
+    return {"access_token": token, "token_type": "bearer"}
 
 
 @router.post("/register", response_model=UserResponse)
